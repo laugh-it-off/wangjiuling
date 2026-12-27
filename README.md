@@ -1,6 +1,6 @@
 # wangjiuling
 
-王久灵（wangjiuling）是面向 Windows 的桌面桌宠与本地控制台项目。本仓库包含源代码、测试、构建脚本、应用内文档，以及王久灵（INTP）运行时形象素材和项目图标。
+王久灵（wangjiuling）是面向 Windows 的桌面桌宠与本地控制台项目。本仓库包含源代码、测试、构建脚本、应用内文档，以及王久灵（INTP）的运行时形象、参考素材和项目图标。
 
 ## 当前进度
 
@@ -26,7 +26,7 @@ npm run dev
 
 `npm run dev` 会检查并按需下载本地 OCR/Piper 模型，再构建后端、控制台和 `hands/` helper，最后启动 Electron。模型下载失败不阻止启动，只影响本地 OCR 和离线 Piper；也可以提前执行 `npm run setup:models`，或设置 `WANGJIULING_SKIP_MODELS=1` 跳过自动下载。首次运行会生成被忽略的 `data/`。
 
-打包：`npm run pack:win`。产物在 `release/`，只保留安装版 exe、便携版目录和便携版 zip；首次打包前先运行一次 `npm run dev`。
+打包：`npm run pack:win`。产物在 `release/`，只保留安装版 exe、便携版目录和便携版 zip；首次打包前先运行一次 `npm run dev`。`skins/INTP/` 下 `webm/` 为运行时动画，`reference/` 为参考素材；安装包和便携版只包含 `skin.json` 与 `webm/`。
 
 验证：先 `npm run build`，再运行 `npm test` 和 `npm run console:test`；缺少可选模型时少数测试会跳过。
 
@@ -39,14 +39,14 @@ npm run dev
 - 运行数据、聊天记录、记忆、日志、模型配置和密钥；
 - `node_modules/`、Node/Electron 运行时、构建产物、安装包和便携版；
 - 本地 OCR/Piper 模型和可执行文件（可由 `npm run setup:models` 获取）；
-- 王久灵形象设计使用的参考素材和源视频；
+- 王久灵形象设计使用的源视频；
 - 内部工作区文档和记忆。
 
 ## 许可与素材
 
 - 源码、测试和测试素材按 [Apache License 2.0](LICENSE) 授权。
 - `app/assets/` 中的 Three.js 文件按 MIT 许可，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-- `skins/INTP/` 中的形象、动画，以及 `assets/` 中的项目图标，按 [CC BY-NC-SA 4.0](LICENSE-ASSETS.md) 授权，不包含在 Apache-2.0 授权中；素材由可灵 AI 生成，再使用时还应遵守可灵 AI 的适用条款和 AI 生成内容标识规定，详见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
+- `skins/INTP/` 中的人物形象、动画、参考素材，以及 `assets/` 中的项目图标，按 [CC BY-NC-SA 4.0](LICENSE-ASSETS.md) 授权，不包含在 Apache-2.0 授权中；素材由可灵 AI 生成，再使用时还应遵守可灵 AI 的适用条款和 AI 生成内容标识规定，详见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
 - 应用内许可与隐私说明见 [docs/LICENSE.md](docs/LICENSE.md) 和 [docs/PRIVACY.md](docs/PRIVACY.md)。
 
 作者：[laugh-it-off](https://github.com/laugh-it-off)

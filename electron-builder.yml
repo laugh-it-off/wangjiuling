@@ -12,7 +12,8 @@ files:
   - app/**/*
   - dist/**/*
   - hands/**/*
-  - skins/INTP/**/*
+  - skins/INTP/skin.json
+  - skins/INTP/webm/**/*
   - assets/**/*
   - docs/**/*
 win:

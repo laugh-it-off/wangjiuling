@@ -47,4 +47,4 @@ SOFTWARE.
 
 ## 角色素材
 
-`skins/INTP/` 中的人物形象、动画，以及 `assets/` 中的项目图标，是项目作者王久灵（GitHub: https://github.com/laugh-it-off）的美术资产。它们不属于 `LICENSE` 中的 Apache-2.0 授权范围，按 CC BY-NC-SA 4.0 授权；授权条件、可灵 AI 来源和平台条款说明见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
+`skins/INTP/` 中的人物形象、动画、参考素材，以及 `assets/` 中的项目图标，是项目作者王久灵（GitHub: https://github.com/laugh-it-off）的美术资产。它们不属于 `LICENSE` 中的 Apache-2.0 授权范围，按 CC BY-NC-SA 4.0 授权；授权条件、可灵 AI 来源和平台条款说明见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
