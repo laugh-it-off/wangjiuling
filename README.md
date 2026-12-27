@@ -4,9 +4,9 @@
 
 ## 当前进度
 
-当前版本为 0.1.0 早期开发版。
+当前版本为 0.1.0 早期开发版，已开源并发布预发布版：[GitHub 仓库](https://github.com/laugh-it-off/wangjiuling) · [Release v0.1.0](https://github.com/laugh-it-off/wangjiuling/releases/tag/v0.1.0)。
 
-- 已完成 P0–P4.5、阶段 1、2A/2B、3A/3B、4A 视觉模式与收尾，以及基础 Windows 打包。
+- 已完成 P0–P4.5、阶段 1、2A/2B、3A/3B、4A 视觉模式与收尾、基础 Windows 打包，以及 GitHub 开源发布。
 - 已具备桌面宠物、本地控制台、受控聊天/任务 Agent、权限确认、记忆/人设/知识库、本地 OCR、语音朗读、视觉模式、受控电脑操作和运行记录等能力。
 - 下一阶段：P5 半双工语音。
 
