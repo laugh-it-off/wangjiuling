@@ -1,0 +1,99 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mock = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: any[]) => any>(),
+  listeners: new Map<string, (...args: any[]) => any>(),
+  mood: { energy: 80, mood: 80, bond: 100 }
+}))
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    on: (name: string, fn: (...args: any[]) => any) => mock.listeners.set(name, fn),
+    handle: (name: string, fn: (...args: any[]) => any) => mock.handlers.set(name, fn)
+  }
+}))
+
+vi.mock('../app/stores/mood.mjs', () => ({ mood: mock.mood }))
+vi.mock('../app/stores/schedule.mjs', () => ({ currentNightClock: () => false }))
+vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '' }))
+vi.mock('../app/stores/memory-store.mjs', () => ({
+  buildMemoryContext: () => '',
+  latestDailySummary: () => null
+}))
+vi.mock('../app/core/time-context.mjs', () => ({ timeContextLine: () => '' }))
+vi.mock('../app/core/prompt-store.mjs', () => ({ getPrompts: () => ({ monologue: '' }) }))
+vi.mock('../app/core/prompt-defaults.mjs', () => ({
+  DEFAULT_INTERACTION_PROMPT: '',
+  DEFAULT_MONOLOGUE_PROMPT: ''
+}))
+
+async function setup(hasMutter = true) {
+  const { initMonologue } = await import('../app/features/monologue.mjs')
+  const petPlay = vi.fn()
+  const bubbleCtl = { showBubble: vi.fn() }
+  const behavior = { busy: false, sleeping: false, animBusy: false }
+  const hasAnim = vi.fn((sem: string) => sem === 'emote.mutter' && hasMutter)
+  const ctl = initMonologue({
+    log: () => {},
+    chat: {},
+    bubbleCtl,
+    behavior,
+    petPlay,
+    hasAnim,
+    getInteractionModelEnabled: () => true,
+    consoleCtl: { broadcastConsoleState: () => {} }
+  })
+  return { ctl, petPlay, bubbleCtl, behavior, hasAnim }
+}
+
+describe('monologue mutter action', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    mock.handlers.clear()
+    mock.listeners.clear()
+    mock.mood.energy = 80
+    mock.mood.mood = 80
+    mock.mood.bond = 100
+  })
+
+  afterEach(() => {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('plays emote.mutter when the manual monologue test speaks', async () => {
+    const { petPlay, bubbleCtl, hasAnim } = await setup()
+    const handler = mock.handlers.get('monologue:test')
+    expect(handler).toBeTypeOf('function')
+
+    const result = await handler?.({})
+    expect(result.ok).toBe(true)
+    expect(bubbleCtl.showBubble).toHaveBeenCalled()
+    expect(hasAnim).toHaveBeenCalledWith('emote.mutter')
+    expect(petPlay).toHaveBeenCalledWith('emote.mutter', { silentBubble: true })
+  })
+
+  it('keeps the bubble but skips the action when the current skin has no mutter animation', async () => {
+    const { petPlay, bubbleCtl } = await setup(false)
+    const handler = mock.handlers.get('monologue:test')
+
+    const result = await handler?.({})
+    expect(result.ok).toBe(true)
+    expect(bubbleCtl.showBubble).toHaveBeenCalled()
+    expect(petPlay).not.toHaveBeenCalled()
+  })
+
+  it('plays emote.mutter when automatic chatter fires', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-26T00:00:00Z'))
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { ctl, petPlay, bubbleCtl } = await setup()
+
+    ctl.scheduleChatter()
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000)
+
+    expect(bubbleCtl.showBubble).toHaveBeenCalled()
+    expect(petPlay).toHaveBeenCalledWith('emote.mutter', { silentBubble: true })
+  })
+})

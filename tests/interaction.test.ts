@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from 'vitest'
+
+const mock = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: any[]) => any>()
+}))
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    on: (name: string, fn: (...args: any[]) => any) => mock.handlers.set(name, fn)
+  }
+}))
+
+vi.mock('../app/stores/mood.mjs', () => ({
+  bumpMood: () => {},
+  touchCare: () => {},
+  recordCare: () => 0,
+  nextTouchMoodGain: () => 0
+}))
+
+import { initInteraction } from '../app/features/interaction.mjs'
+
+describe('pet interaction replies', () => {
+  it('still answers clicks when a sprite has no click face animations', async () => {
+    const petPlay = vi.fn()
+    const generateInteractionReply = vi.fn(async () => '嗯？')
+    const maybeBubbleFor = vi.fn()
+    const showBubble = vi.fn()
+    initInteraction({
+      behaviorCtl: {
+        hasAnim: () => false,
+        isAnimBusy: () => false,
+        wakeUp: () => {},
+        petPlay
+      },
+      monologueCtl: { generateInteractionReply, maybeBubbleFor },
+      skinCtl: {
+        getCurrentSkin: () => ({ renderer: 'sprite', anims: { 'state.idle': {} } })
+      },
+      bubbleCtl: { showBubble },
+      settingsCtl: { getInteractionModelEnabled: () => true }
+    })
+    const handler = mock.handlers.get('pet:interact')
+    expect(handler).toBeTypeOf('function')
+    await handler?.({})
+    await Promise.resolve()
+    expect(generateInteractionReply).toHaveBeenCalledWith('click', '')
+    expect(showBubble).toHaveBeenCalledWith('嗯？', 3200, false, 2)
+    expect(petPlay).not.toHaveBeenCalled()
+  })
+
+  it('passes the selected click animation label to the interaction model', async () => {
+    const petPlay = vi.fn()
+    const generateInteractionReply = vi.fn(async () => '推一下眼镜……你点我干嘛')
+    const maybeBubbleFor = vi.fn()
+    const showBubble = vi.fn()
+    initInteraction({
+      behaviorCtl: {
+        hasAnim: (sem: string) => sem === 'emote.happy',
+        isAnimBusy: () => false,
+        wakeUp: () => {},
+        petPlay
+      },
+      monologueCtl: { generateInteractionReply, maybeBubbleFor },
+      skinCtl: {
+        getCurrentSkin: () => ({
+          renderer: 'sprite',
+          anims: {
+            'state.idle': {},
+            'emote.happy': { file: 'webm/点击回应-推眼镜浅笑.webm' }
+          }
+        })
+      },
+      bubbleCtl: { showBubble },
+      settingsCtl: { getInteractionModelEnabled: () => true }
+    })
+    const handler = mock.handlers.get('pet:interact')
+    await handler?.({})
+    await Promise.resolve()
+    expect(petPlay).toHaveBeenCalledWith(
+      'emote.happy',
+      expect.objectContaining({ silentBubble: true })
+    )
+    expect(generateInteractionReply).toHaveBeenCalledWith('click', '推眼镜浅笑')
+  })
+})

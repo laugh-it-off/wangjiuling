@@ -1,0 +1,43 @@
+appId: com.wangjiuling.pet
+productName: 王久灵
+executableName: Wangjiuling
+asar: false
+npmRebuild: false
+electronDist: node_modules/electron/dist
+copyright: Copyright © 2026 王久灵
+directories:
+  output: release
+files:
+  - package.json
+  - app/**/*
+  - dist/**/*
+  - hands/**/*
+  - skins/INTP/**/*
+  - assets/**/*
+  - docs/**/*
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/wangjiuling.ico
+  artifactName: "王久灵-安装版-${version}.${ext}"
+nsis:
+  oneClick: false
+  perMachine: false
+  # 保留原安装 GUID，避免换 appId 后出现重复卸载项；GUID 不显示旧品牌。
+  guid: 4d76c866-b695-544b-aae5-dcc1364f6f53
+  # 目录选择页改由 build/installer.nsh 的 customPageAfterChangeDir 提供，便于在提权后的目录页禁用“上一步”。
+  allowToChangeInstallationDirectory: false
+  # 桌面快捷方式改由安装完成页的“创建桌面快捷方式”勾选项创建（默认勾选）
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: 王久灵
+  uninstallDisplayName: 王久灵
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  packElevateHelper: false
+  preCompressedFileExtensions: []
+  installerIcon: assets/wangjiuling.ico
+  uninstallerIcon: assets/uninstall.ico
+  installerHeaderIcon: assets/wangjiuling.ico

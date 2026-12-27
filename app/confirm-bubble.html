@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' file: data: blob:; script-src 'self' 'unsafe-inline' file:; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: default;
+        font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #card {
+        position: relative;
+        margin: 6px;
+        box-sizing: border-box;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, var(--bbg, 0.3));
+        /* 透明置顶窗上实时模糊会触发 Windows DWM/GPU 合成卡顿，改用半透明底色 */
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+        color: #1c1c1c;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font: 600 13px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #card:after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -7px;
+        margin-left: -7px;
+        border: 7px solid transparent;
+        border-top-color: rgba(255, 255, 255, var(--bbg, 0.3));
+        border-bottom: 0;
+      }
+      body.below #card:after {
+        bottom: auto;
+        top: -7px;
+        border-top: 0;
+        border-bottom: 7px solid rgba(255, 255, 255, var(--bbg, 0.3));
+      }
+      body.compact #head,
+      body.compact #details {
+        display: none;
+      }
+      body.compact #card {
+        padding: 8px 12px;
+      }
+      body.compact #opts {
+        justify-content: center;
+      }
+      #note {
+        display: none;
+        width: 100%;
+        color: rgba(28, 28, 28, 0.72);
+        font-size: 12px;
+        line-height: 1.35;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      body.compact #note {
+        display: block;
+      }
+      body.compact #note:empty {
+        display: none;
+      }
+      body.answer #head,
+      body.answer.compact #head {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+      body.answer #details,
+      body.answer #note {
+        display: none;
+      }
+      body.answer #risk {
+        background: rgba(47, 111, 237, 0.12);
+        color: #2f6fed;
+      }
+      #answer-row {
+        display: none;
+      }
+      body.answer #answer-row {
+        display: block;
+      }
+      #answer-input {
+        width: 100%;
+        height: 32px;
+        box-sizing: border-box;
+        resize: none;
+        margin: 0;
+        padding: 4px 8px;
+        border: 1px solid rgba(80, 90, 110, 0.28);
+        border-radius: 8px;
+        outline: none;
+        background: rgba(255, 255, 255, 0.78);
+        color: #222;
+        font: 500 13px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #answer-input:focus {
+        border-color: #2f6fed;
+        background: #fff;
+      }
+      #head {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      #risk {
+        flex: 0 0 auto;
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #fff1c2;
+        color: #8a5a00;
+      }
+      #risk.red {
+        background: #ffe0e0;
+        color: #a11b1b;
+      }
+      #q {
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      #details {
+        font-size: 12px;
+        line-height: 1.4;
+        color: rgba(28, 28, 28, 0.72);
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        flex: 1 1 auto;
+      }
+      #opts {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        flex: 0 0 auto;
+      }
+      button {
+        border: 1px solid rgba(80, 90, 110, 0.25);
+        background: #fff;
+        color: #222;
+        border-radius: 8px;
+        padding: 5px 12px;
+        font: 600 12px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #2f6fed;
+        border-color: #2f6fed;
+        color: #fff;
+      }
+      button.cancel {
+        background: #f3f4f6;
+      }
+      button.red {
+        background: #d64545;
+        border-color: #d64545;
+        color: #fff;
+      }
+      button.yellow {
+        background: #e6a23c;
+        border-color: #e6a23c;
+        color: #fff;
+      }
+      button.green {
+        background: #2fa84f;
+        border-color: #2fa84f;
+        color: #fff;
+      }
+      body.answer button {
+        padding: 4px 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="card">
+      <div id="head"><span id="risk"></span><span id="q"></span></div>
+      <div id="details"></div>
+      <div id="note"></div>
+      <div id="answer-row"><textarea id="answer-input" rows="2"></textarea></div>
+      <div id="opts"></div>
+    </div>
+    <script>
+      const q = document.getElementById('q')
+      const risk = document.getElementById('risk')
+      const details = document.getElementById('details')
+      const note = document.getElementById('note')
+      const opts = document.getElementById('opts')
+      const answerRow = document.getElementById('answer-row')
+      const answerInput = document.getElementById('answer-input')
+      let currentReq = null
+      window.setConfirm = (req) => {
+        const r = req || {}
+        currentReq = r
+        const answerMode = !!r.input
+        document.body.classList.toggle('compact', !!r.compact)
+        document.body.classList.toggle('answer', answerMode)
+        q.textContent = r.question || ''
+        const isRed = r.risk === 'red'
+        risk.textContent = r.badge || (isRed ? '红档' : answerMode ? '回答' : '黄档')
+        risk.classList.toggle('red', isRed)
+        details.textContent = r.details || ''
+        note.textContent = r.note || ''
+        answerRow.style.display = answerMode ? 'block' : 'none'
+        if (answerMode) {
+          answerInput.value = ''
+          answerInput.placeholder = String(r.input.placeholder || '直接输入回答，按 Enter 发送…')
+        }
+        opts.textContent = ''
+        const submitId = answerMode ? String(r.input.submitId || 'answer') : ''
+        for (const o of r.options || []) {
+          const b = document.createElement('button')
+          b.textContent = o.label || o.id
+          b.className = o.tone || (o.id === 'cancel' ? 'cancel' : isRed ? 'red' : 'primary')
+          b.addEventListener('click', () => {
+            if (!window.confirmBubble) return
+            if (answerMode && o.id === submitId) {
+              const text = answerInput.value.trim()
+              if (!text) {
+                answerInput.focus()
+                return
+              }
+              window.confirmBubble.choose(r.id, o.id, text)
+            } else {
+              window.confirmBubble.choose(r.id, o.id)
+            }
+          })
+          opts.appendChild(b)
+        }
+        return Math.ceil(document.getElementById('card').getBoundingClientRect().height + 12)
+      }
+      answerInput.addEventListener('keydown', (e) => {
+        if (e.isComposing) return
+        if (e.key !== 'Enter' || e.shiftKey) return
+        e.preventDefault()
+        if (!currentReq || !document.body.classList.contains('answer')) return
+        const text = answerInput.value.trim()
+        if (!text) return
+        if (window.confirmBubble) {
+          window.confirmBubble.choose(
+            currentReq.id,
+            String((currentReq.input && currentReq.input.submitId) || 'answer'),
+            text
+          )
+        }
+      })
+    </script>
+  </body>
+</html>

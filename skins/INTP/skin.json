@@ -1,0 +1,59 @@
+{
+  "id": "INTP",
+  "name": "王久灵",
+  "renderer": "sprite",
+  "window": {
+    "width": 640,
+    "height": 360
+  },
+  "cropPad": 0.3,
+  "animations": {
+    "state.idle": {
+      "file": "webm/待机呼吸休闲.webm",
+      "loop": true
+    },
+    "emote.happy": {
+      "file": "webm/点击回应-推眼镜浅笑.webm",
+      "loop": false
+    },
+    "emote.shy": {
+      "file": "webm/点击回应-别头发害羞.webm",
+      "loop": false
+    },
+    "emote.mutter": {
+      "file": "webm/碎碎念-对屏碎碎念.webm",
+      "loop": false
+    },
+    "emote.dragged": {
+      "file": "webm/被鼠标拖拽悬空反馈.webm",
+      "loop": false,
+      "holdStart": 1.5,
+      "holdEnd": 7.9,
+      "fallStart": 8.0
+    },
+    "state.sleep": {
+      "seq": [
+        {
+          "file": "webm/睡觉-开始.webm",
+          "loop": false
+        },
+        {
+          "file": "webm/睡觉-循环.webm",
+          "loop": true
+        },
+        {
+          "file": "webm/睡觉-起来.webm",
+          "loop": false
+        }
+      ]
+    },
+    "state.sleep.start": {
+      "file": "webm/睡觉-开始.webm",
+      "loop": false
+    },
+    "state.sleep.end": {
+      "file": "webm/睡觉-起来.webm",
+      "loop": false
+    }
+  }
+}

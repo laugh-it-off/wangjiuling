@@ -1,0 +1,60 @@
+{
+  "name": "wangjiuling",
+  "productName": "王久灵",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "author": {
+    "name": "王久灵",
+    "url": "https://github.com/laugh-it-off"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "王久灵",
+  "main": "app/boot.mjs",
+  "scripts": {
+    "dev": "electron --no-sandbox .",
+    "predev": "node scripts/prepare-dev.mjs",
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run --config vitest.config.mjs",
+    "build:hands": "powershell -ExecutionPolicy Bypass -File hands/build.ps1",
+    "console:dev": "vite --config console/vite.config.mjs",
+    "console:build": "vite build --config console/vite.config.mjs",
+    "console:test": "vitest run --config console/vitest.config.mjs",
+    "console:typecheck": "tsc -p console/tsconfig.json",
+    "models:integrity": "node scripts\\build-model-integrity.mjs",
+    "setup:models": "node scripts/setup-models.mjs",
+    "pack:win": "node scripts\\package-win.mjs",
+    "audit": "node scripts\\audit.mjs"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^29.1.1",
+    "typescript": "^5.7.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@joplin/turndown-plugin-gfm": "^1.0.71",
+    "@napi-rs/canvas": "^1.2.1",
+    "adm-zip": "^0.6.1",
+    "exceljs": "^4.4.0",
+    "mammoth": "^1.13.1",
+    "msedge-tts": "^2.1.1",
+    "pdfjs-dist": "^6.5.438",
+    "rapidocr-node": "0.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "turndown": "^7.2.5",
+    "yaml": "^2.9.1"
+  }
+}

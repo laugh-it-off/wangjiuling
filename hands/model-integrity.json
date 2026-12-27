@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-27T12:02:22.098Z",
+  "files": [
+    {
+      "path": "hands/ocr-models/ppocrv6-tiny/PP-OCRv6_det_tiny.onnx",
+      "size": 1829618,
+      "sha256": "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5"
+    },
+    {
+      "path": "hands/ocr-models/ppocrv6-tiny/PP-OCRv6_rec_tiny.onnx",
+      "size": 4489813,
+      "sha256": "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b"
+    },
+    {
+      "path": "hands/ocr-models/ppocrv6-tiny/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+      "size": 585532,
+      "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+    },
+    {
+      "path": "hands/ocr-models/ppocrv6-tiny/multi_PP-OCRv6_rec_tiny-dictionary.txt",
+      "size": 27156,
+      "sha256": "c5cbe34ef40c29c4df07ed012bf96569cb69a2d2a01a07027e9f13cb832bd9cd"
+    },
+    {
+      "path": "hands/piper/voices/zh_CN-huayan-medium.onnx",
+      "size": 63201294,
+      "sha256": "9929917bf8cabb26fd528ea44d3a6699c11e87317a14765312420be230be0f3d"
+    },
+    {
+      "path": "hands/piper/voices/zh_CN-huayan-medium.onnx.json",
+      "size": 4822,
+      "sha256": "d521dc45504a8ccc99e325822b35946dd701840bfb07e3dbb31a40929ed6a82b"
+    }
+  ]
+}

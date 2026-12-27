@@ -1,0 +1,22 @@
+# Runtime and toolchain
+node_modules/
+.tools/
+.cache/
+.tmp/
+data/
+release/
+dist/
+app/console-dist/
+*.log
+*.tsbuildinfo
+
+# Built helpers, third-party models and executables (not part of the repository)
+hands/bin/
+hands/ocr-models/
+hands/piper/
+*.exe
+*.dll
+*.pdb
+*.onnx
+*.ort
+*.msi

@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "description": "内置基础文档的检索冒烟基线；真实流程评测请另建问题集并通过 --docs/--cases 指定。",
+  "thresholds": {
+    "hitAt1": 0.7,
+    "hitAt5": 1,
+    "mrr": 0.85,
+    "recallAt5": 1,
+    "noAnswerPassRate": 1,
+    "sourceFieldsValidRate": 1
+  },
+  "cases": [
+    {
+      "id": "files-ext",
+      "query": "文件扩展名都有哪些类型",
+      "expectDocs": ["电脑基础-文件与文件夹.md"]
+    },
+    {
+      "id": "browser-newtab",
+      "query": "浏览器怎么新建标签页",
+      "expectDocs": ["电脑基础-浏览器.md"]
+    },
+    {
+      "id": "screenshot-save",
+      "query": "截图保存到哪个文件夹",
+      "expectDocs": ["电脑基础-截图与剪贴板.md"]
+    },
+    {
+      "id": "window-snap",
+      "query": "怎么把窗口贴到屏幕左半边",
+      "expectDocs": ["电脑基础-窗口与桌面.md"]
+    },
+    {
+      "id": "clipboard-history",
+      "query": "剪贴板历史怎么打开",
+      "expectDocs": ["电脑基础-截图与剪贴板.md", "电脑基础-常用快捷键.md"]
+    },
+    {
+      "id": "reopen-tab-paraphrase",
+      "query": "刚关掉的网页标签怎么重新打开",
+      "expectDocs": ["电脑基础-浏览器.md"]
+    },
+    {
+      "id": "recycle-restore",
+      "query": "误删到回收站的文件怎么还原",
+      "expectDocs": ["电脑基础-文件与文件夹.md"]
+    },
+    {
+      "id": "explorer-open",
+      "query": "资源管理器怎么打开",
+      "expectDocs": ["电脑基础-常用快捷键.md"]
+    },
+    {
+      "id": "no-answer-mars",
+      "query": "火星上怎么种土豆",
+      "expectNoMatch": true
+    },
+    {
+      "id": "no-answer-car-maintenance",
+      "query": "汽车保养周期一般是多少公里",
+      "expectNoMatch": true
+    }
+  ]
+}
