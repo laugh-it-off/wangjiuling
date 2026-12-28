@@ -1,6 +1,6 @@
 # 角色素材许可
 
-`skins/INTP/` 中的王久灵（INTP）人物形象、表情动画、参考素材，以及 `assets/` 中的项目图标，是项目作者的美术资产。作者：王久灵（GitHub: https://github.com/laugh-it-off）。参考素材位于 `skins/INTP/reference/`；形象设计使用的源视频保存在作者工作区，不随仓库分发。参考素材和源视频均不随安装包和便携版分发。
+`skins/INTP/` 中的王久灵（INTP）人物形象、表情动画、参考素材，`assets/` 中的项目图标，以及 `screenshots/` 中用于 README 展示的界面截图，是项目作者的美术资产。作者：王久灵（GitHub: https://github.com/laugh-it-off）。参考素材位于 `skins/INTP/reference/`；形象设计使用的源视频保存在作者工作区，不随仓库分发。参考素材和源视频均不随安装包和便携版分发。
 
 这些素材按 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International（CC BY-NC-SA 4.0，署名—非商业性使用—相同方式共享 4.0 国际）** 授权：
 

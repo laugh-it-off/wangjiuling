@@ -1,6 +1,20 @@
 # wangjiuling
 
-王久灵（wangjiuling）是面向 Windows 的桌面桌宠与本地控制台项目。本仓库包含源代码、测试、构建脚本、应用内文档，以及王久灵（INTP）的运行时形象、参考素材和项目图标。
+王久灵（wangjiuling）是面向 Windows 的桌面桌宠与本地控制台项目。本仓库包含源代码、测试、构建脚本、应用内文档，以及王久灵（INTP）的运行时形象、参考素材、界面截图和项目图标。
+
+## 认识王久灵
+
+<p align="center">
+  <img src="skins/INTP/reference/intp_front_upright_1.png" alt="王久灵（INTP）桌面形象" width="240" />
+</p>
+
+王久灵是一个 **INTP 人格**的桌面桌宠：偏爱逻辑、好奇心和独立空间，安静、慢热，喜欢把事物拆开看原理；遇到感兴趣的问题会突然说很多。她理性、独立，有点懒散和容易走神，不擅长热情寒暄，但会把你的问题当回事，关心通常藏在提醒和具体建议里。说话直接、克制，偶尔带一点冷幽默；不会把 MBTI 当作优越感，也不是每句话都在分析或科普。
+
+她可以安静地陪你工作、写代码、打游戏或发呆，也可以和你聊天、记住你的偏好和约定、整理知识，并在授权范围内帮你操作电脑。控制台里的聊天记录、记忆、知识库、模型、权限、作息和语音都可以自己管理。
+
+<p align="center">
+  <img src="screenshots/console-home.png" alt="王久灵控制台首页" width="720" />
+</p>
 
 ## 当前进度
 
@@ -47,6 +61,7 @@ npm run dev
 - 源码、测试和测试素材按 [Apache License 2.0](LICENSE) 授权。
 - `app/assets/` 中的 Three.js 文件按 MIT 许可，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - `skins/INTP/` 中的人物形象、动画、参考素材，以及 `assets/` 中的项目图标，按 [CC BY-NC-SA 4.0](LICENSE-ASSETS.md) 授权，不包含在 Apache-2.0 授权中；素材由可灵 AI 生成，再使用时还应遵守可灵 AI 的适用条款和 AI 生成内容标识规定，详见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
+- `screenshots/` 中用于 README 展示的界面截图，以及 README 中展示的王久灵形象，同样按 [CC BY-NC-SA 4.0](LICENSE-ASSETS.md) 授权，不包含在 Apache-2.0 授权中。
 - 应用内许可与隐私说明见 [docs/LICENSE.md](docs/LICENSE.md) 和 [docs/PRIVACY.md](docs/PRIVACY.md)。
 
 作者：[laugh-it-off](https://github.com/laugh-it-off)
