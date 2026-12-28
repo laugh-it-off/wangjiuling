@@ -14,6 +14,7 @@ app/console-dist/
 hands/bin/
 hands/ocr-models/
 hands/piper/
+hands/asr-models/
 *.exe
 *.dll
 *.pdb

@@ -524,4 +524,66 @@ describe('Agent chat mode integration', () => {
     expect(mock.requests[0].provider.id).toBe('mock-vision')
     expect(mock.requests[0].messages[0].images[0].dataUrl).toBe(image.dataUrl)
   })
+
+  it('records external interaction/proactive entries and notifies the console', () => {
+    const userEntry = chatCtl.recordChatEntry({
+      role: 'user',
+      content: '（戳了戳你）',
+      source: 'interaction'
+    })
+    const assistantEntry = chatCtl.recordChatEntry({
+      role: 'assistant',
+      content: '干嘛老是戳我',
+      source: 'monologue'
+    })
+    expect(userEntry.ok).toBe(true)
+    expect(assistantEntry.ok).toBe(true)
+    const events = mock.notifications
+      .filter((item: any) => item.channel === 'console:chat:message')
+      .map((item: any) => item.payload)
+    expect(events).toContainEqual({ type: 'user', content: '（戳了戳你）' })
+    expect(
+      events.some(
+        (event: any) =>
+          event?.type === 'assistant' &&
+          event?.result?.content === '干嘛老是戳我' &&
+          event?.result?.source === 'monologue'
+      )
+    ).toBe(true)
+  })
+
+  it('persists a voice message audio reference with the user chat message', async () => {
+    const { saveVoiceMessageAudio } = await import('../app/core/voice-message-store.mjs')
+    const samples = new Int16Array(1600)
+    const wav = Buffer.alloc(44 + samples.length * 2)
+    wav.write('RIFF', 0, 'ascii')
+    wav.writeUInt32LE(36 + samples.length * 2, 4)
+    wav.write('WAVE', 8, 'ascii')
+    wav.write('fmt ', 12, 'ascii')
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(16000, 24)
+    wav.writeUInt32LE(32000, 28)
+    wav.writeUInt16LE(2, 32)
+    wav.writeUInt16LE(16, 34)
+    wav.write('data', 36, 'ascii')
+    wav.writeUInt32LE(samples.length * 2, 40)
+    const audio = saveVoiceMessageAudio(wav.toString('base64'))
+    mock.replies = [{ content: 'chat' }, { content: '听到语音了' }]
+    const handler = mock.handlers.get('console:chat:send')
+    const result = await handler?.(
+      {},
+      [{ role: 'user', content: '语音消息测试-唯一', audio }],
+      'chat'
+    )
+    expect(result.ok).toBe(true)
+    const store = await import('../app/stores/memory-store.mjs')
+    const item = store
+      .recentChatMessages(50)
+      .find((row: any) => row.content === '语音消息测试-唯一')
+    expect(item?.audio).toEqual(audio)
+    const voiceStore = await import('../app/core/voice-message-store.mjs')
+    expect(voiceStore.voiceMessageFileExists(audio)).toBe(true)
+  })
 })

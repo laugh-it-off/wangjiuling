@@ -30,13 +30,13 @@ async function prepareModels() {
   try {
     const checked = await checkModels()
     if (checked.ok) {
-      console.log('[dev] 本地 OCR/Piper 模型已就绪')
+      console.log('[dev] 本地 OCR/Piper/ASR 模型已就绪')
       return
     }
-    console.log('[dev] 缺少可选本地模型，尝试从上游下载；可用 WANGJIULING_SKIP_MODELS=1 跳过')
+    console.log('[dev] 缺少本地模型，尝试从上游下载；可用 WANGJIULING_SKIP_MODELS=1 跳过')
     const result = await setupModels()
     if (!result.ok) {
-      console.warn('[dev] 可选模型未完整，继续启动；本地 OCR/离线 TTS 暂时不可用')
+      console.warn('[dev] 模型未完整，继续启动；本地 OCR、离线 TTS、语音输入暂时不可用')
       console.warn('[dev] 稍后可运行 npm run setup:models 重试')
     }
   } catch (error) {

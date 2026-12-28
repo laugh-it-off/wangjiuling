@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type PetState } from '../api'
+import RefreshButton from '../components/RefreshButton'
 import { moodFace } from '../lib/format'
 
 interface Props {
@@ -52,16 +53,12 @@ export default function Home({ state, onRefresh }: Props) {
   return (
     <section className="page home-page">
       <header className="page-head">
-        <div>
-          <h1>状态</h1>
-          <p>
-            当前形象：{skin?.name || state.skin || '未选择'} · 缩放 {state.scale}% · 状态 {state.sleepLabel}
-          </p>
-        </div>
-        <button className="btn" onClick={onRefresh}>
-          刷新
-        </button>
+        <h1>状态</h1>
+        <RefreshButton onClick={onRefresh} />
       </header>
+      <p className="page-desc">
+        当前形象：{skin?.name || state.skin || '未选择'} · 缩放 {state.scale}% · 状态 {state.sleepLabel}
+      </p>
 
       <div className="cards">
         <div className="card">

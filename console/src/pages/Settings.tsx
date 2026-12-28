@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type PetState, type RecordingState, type Schedule } from '../api'
 import ActionFrequencySlider from '../components/ActionFrequencySlider'
 import DataTransferPanel from '../components/DataTransferPanel'
+import RefreshButton from '../components/RefreshButton'
 import { DEFAULT_ACTION_FREQUENCY } from '../lib/action-frequency'
 
 interface Props {
@@ -193,15 +194,9 @@ export default function Settings({ state, onRefresh }: Props) {
   return (
     <section className="page">
       <header className="page-head">
-        <div>
-          <h1>设置</h1>
-          <p>即时生效；和桌宠设置窗共用同一份 config.json</p>
-        </div>
-        <button className="btn" onClick={onRefresh}>
-          刷新
-        </button>
+        <h1>设置</h1>
+        <RefreshButton onClick={onRefresh} />
       </header>
-
       <div className="panel">
         <h2>形象</h2>
         <div className="skins">
@@ -290,23 +285,43 @@ export default function Settings({ state, onRefresh }: Props) {
           </label>
         </div>
         <p className="muted">
-          红档和敏感动作仍逐次确认，敏感应用需任务级授权；普通 Computer Use 任务不再每次询问目标/范围；直接工具黄档连续成功 5 次自动放行，失败清零。
+          红档和敏感操作仍逐次确认；普通电脑操作不再每次询问目标或范围。
         </p>
       </div>
 
       <div className="panel">
-        <h2>自动录屏</h2>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={recording.enabled}
-            onChange={(e) => void saveRecording({ enabled: e.target.checked })}
-          />
-          <span>自动录屏（默认关闭；开启后从任务执行时录到结束、失败、超时或停止）</span>
-        </label>
+        <h2>录屏</h2>
+        <div className="recording-row recording-toggles-row">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={recording.enabled}
+              onChange={(e) => void saveRecording({ enabled: e.target.checked })}
+            />
+            <span>自动录屏</span>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={recording.systemAudio}
+              disabled={!recording.enabled}
+              onChange={(e) => void saveRecording({ systemAudio: e.target.checked })}
+            />
+            <span>录制系统声音</span>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={recording.microphone}
+              disabled={!recording.enabled}
+              onChange={(e) => void saveRecording({ microphone: e.target.checked })}
+            />
+            <span>录制麦克风</span>
+          </label>
+        </div>
         {recording.enabled && (
           <p className="muted rec-warning">
-            全屏会录到桌面上的其他可见内容，系统声音也会录到通知、会议等声音；敏感软件画面也会被录到。录屏只保存在本地运行记录，请按需开启。
+            录屏会包含桌面上的其他可见内容和系统声音。
           </p>
         )}
         {state?.recording?.active && (
@@ -324,7 +339,7 @@ export default function Settings({ state, onRefresh }: Props) {
               disabled={!recording.enabled}
               onChange={() => void saveRecording({ mode: 'screen' })}
             />
-            <span>主屏全屏（含鼠标指针）</span>
+            <span>全屏</span>
           </label>
           <label className="check">
             <input
@@ -334,31 +349,11 @@ export default function Settings({ state, onRefresh }: Props) {
               disabled={!recording.enabled}
               onChange={() => void saveRecording({ mode: 'target' })}
             />
-            <span>仅目标 GUI</span>
-          </label>
-        </div>
-        <div className="recording-row">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={recording.systemAudio}
-              disabled={!recording.enabled}
-              onChange={(e) => void saveRecording({ systemAudio: e.target.checked })}
-            />
-            <span>录制系统声音</span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={recording.microphone}
-              disabled={!recording.enabled}
-              onChange={(e) => void saveRecording({ microphone: e.target.checked })}
-            />
-            <span>录制麦克风（默认不录）</span>
+            <span>目标窗口</span>
           </label>
         </div>
         <p className="muted">
-          默认主屏全屏 + 系统声音，麦克风不录。仅目标 GUI 只录任务目标窗口，系统级独立弹窗可能录不到；目标窗口暂时找不到时不会退回全屏，只记日志、不录。执行中关闭总开关只影响下一次任务。
+          默认录全屏和系统声音，不录麦克风；目标窗口模式只录任务窗口，找不到时本次不录。录屏只保存在本机。
         </p>
       </div>
 
@@ -437,7 +432,7 @@ export default function Settings({ state, onRefresh }: Props) {
           </div>
         </div>
         <p className="muted monologue-note">
-          午睡和夜眠可分别开关，默认开启；关闭后不再按该时段自动睡，手动睡仍可用。到点自动睡、到点醒；正在跑任务时等当前步骤结束。
+          午睡和夜眠可分别开关；到点自动睡、到点醒，任务运行中会等当前步骤结束。
         </p>
       </div>
 
@@ -530,7 +525,7 @@ export default function Settings({ state, onRefresh }: Props) {
           </div>
           </div>
           <p className="muted monologue-note">
-            只在清醒时主动说话，午睡/夜眠自动静音；不设次数，只按频率：亲密度高 4–12 分钟一次；不会因打字/工作自动静音。
+            只在清醒时主动说话；亲密度越高越频繁；连续 3 条没回应就停，等你回应后再继续。
           </p>
           <label className="check" style={{ marginTop: 10 }}>
             <input
@@ -571,7 +566,7 @@ export default function Settings({ state, onRefresh }: Props) {
               notify(e.target.checked ? '自动朗读已开启' : '自动朗读已关闭')
             }}
           />
-          <span>自动朗读气泡（本地 Huayan 离线；在线音色需联网）</span>
+            <span>自动朗读气泡</span>
         </label>
 
         <label className="field">

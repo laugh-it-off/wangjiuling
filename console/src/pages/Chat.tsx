@@ -10,11 +10,17 @@ import {
   type StickerInfo,
   type TaskConfirmRequest,
   type TaskEvent,
-  type TaskQueueState
+  type TaskQueueState,
+  type VoiceAudioMeta
 } from '../api'
 import PromptEditorModal from '../components/PromptEditorModal'
 import { ChatDebugPanel } from '../components/ModelDebug'
 import ChatSources from '../components/ChatSources'
+import ChatHistoryModal from '../components/ChatHistoryModal'
+import VoiceBubble from '../components/VoiceBubble'
+import { useVoiceController } from '../hooks/useVoiceController'
+import type { VoiceMessagePayload } from '../lib/voice-controller'
+import { appendTranscript, describeVoiceError, encodeWavBase64 } from '../lib/voice'
 
 type Bubble = {
   id: number
@@ -23,6 +29,7 @@ type Bubble = {
   meta?: string
   result?: ModelChatResult
   sticker?: StickerInfo | NonNullable<ChatHistoryItem['sticker']>
+  audio?: VoiceAudioMeta | null
   task?: boolean
   debug?: ChatDebug
   knowledgeRefs?: ChatKnowledgeRef[]
@@ -31,7 +38,7 @@ type Bubble = {
 
 type ChatDisplayItem = Pick<
   ChatHistoryItem,
-  'role' | 'content' | 'sticker' | 'debug' | 'knowledgeRefs' | 'webRefs'
+  'role' | 'content' | 'sticker' | 'audio' | 'debug' | 'knowledgeRefs' | 'webRefs'
 >
 
 function splitReply(text: string): string[] {
@@ -85,11 +92,12 @@ function historyToBubbles(items: ChatDisplayItem[]): Bubble[] {
         })
         continue
       }
-    } else if (m.content.trim()) {
+    } else if (m.content.trim() || m.audio) {
       bubbles.push({
         id: ++seq,
         role: 'user',
         content: m.content,
+        audio: m.audio || undefined,
         debug: m.debug,
         meta: m.debug ? chatDebugMeta(m.debug) || undefined : undefined
       })
@@ -169,10 +177,12 @@ function chatDebugMeta(debug?: ChatDebug): string {
 
 export default function Chat({
   chatSpeakReply = false,
-  active = false
+  active = false,
+  personaName = ''
 }: {
   chatSpeakReply?: boolean
   active?: boolean
+  personaName?: string
 }) {
   const [messages, setMessages] = useState<Bubble[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
@@ -195,9 +205,20 @@ export default function Chat({
   const [confirmReq, setConfirmReq] = useState<TaskConfirmRequest | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
   const [promptOpen, setPromptOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [callMenuOpen, setCallMenuOpen] = useState(false)
+  const [voiceMsgSending, setVoiceMsgSending] = useState(false)
+  const [voicePartial, setVoicePartial] = useState('')
+  const [voiceMsgAction, setVoiceMsgAction] = useState<'send' | 'transcribe' | null>(null)
   const [notice, setNotice] = useState('')
   const noticeTimer = useRef<number | null>(null)
-  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const messagesRef = useRef<HTMLDivElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const lastVoiceStatusRef = useRef('')
+  const lastVoiceMsgStatusRef = useRef('')
+  const moreRef = useRef<HTMLDivElement | null>(null)
+  const callRef = useRef<HTMLDivElement | null>(null)
   const didFocusScroll = useRef(false)
   const inFlightRef = useRef(0)
   const queuedTasks = taskQueue.queued || []
@@ -218,6 +239,115 @@ export default function Chat({
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
     noticeTimer.current = window.setTimeout(() => setNotice(''), 3500)
   }
+
+  function focusTextarea() {
+    window.setTimeout(() => {
+      const ta = textareaRef.current
+      if (!ta) return
+      ta.focus()
+      const end = ta.value.length
+      try {
+        ta.setSelectionRange(end, end)
+      } catch {}
+    }, 0)
+  }
+
+  const voice = useVoiceController(
+    {
+      mode: 'text',
+      onTranscript: (transcript) => {
+        setVoicePartial('')
+        setText((prev) => appendTranscript(prev, transcript))
+        focusTextarea()
+      },
+      onPartial: (text) => setVoicePartial(text)
+    },
+    active
+  )
+  const voiceMsg = useVoiceController(
+    {
+      mode: 'message',
+      onVoiceMessage: (payload) => {
+        void sendVoiceMessage(payload)
+      },
+      onVoiceTranscript: ({ text }) => {
+        setText((prev) => appendTranscript(prev, text))
+        setVoiceMsgAction(null)
+        focusTextarea()
+      }
+    },
+    active
+  )
+
+  useEffect(() => {
+    const status = voice.state.status
+    if (!status) {
+      lastVoiceStatusRef.current = ''
+      return
+    }
+    if (lastVoiceStatusRef.current === status) return
+    lastVoiceStatusRef.current = status
+    notifyNotice(status)
+  }, [voice.state.status])
+
+  useEffect(() => {
+    const status = voiceMsg.state.status
+    if (!status) {
+      lastVoiceMsgStatusRef.current = ''
+      return
+    }
+    if (lastVoiceMsgStatusRef.current === status) return
+    lastVoiceMsgStatusRef.current = status
+    notifyNotice(status)
+  }, [voiceMsg.state.status])
+
+  useEffect(() => {
+    if (voice.state.phase !== 'recording' && voice.state.phase !== 'transcribing') {
+      setVoicePartial('')
+    }
+  }, [voice.state.phase])
+
+  useEffect(() => {
+    if (voiceMsg.state.phase !== 'recording' && voiceMsg.state.phase !== 'transcribing') {
+      setVoiceMsgAction(null)
+    }
+  }, [voiceMsg.state.phase])
+
+  useEffect(() => {
+    const textActive = voice.state.phase === 'recording' || voice.state.starting
+    const msgActive = voiceMsg.state.phase === 'recording' || voiceMsg.state.starting
+    if (!textActive && !msgActive) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      if (textActive) voice.cancel()
+      else if (msgActive) voiceMsg.cancel()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [voice.state.phase, voice.state.starting, voiceMsg.state.phase, voiceMsg.state.starting])
+
+  useEffect(() => {
+    if (!moreOpen && !callMenuOpen) return
+    const onMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (moreOpen && !promptOpen && !moreRef.current?.contains(target)) setMoreOpen(false)
+      if (callMenuOpen && !callRef.current?.contains(target)) setCallMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    return () => document.removeEventListener('mousedown', onMouseDown)
+  }, [moreOpen, callMenuOpen, promptOpen])
+
+  useEffect(() => {
+    if (!moreOpen && !callMenuOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (!promptOpen) setMoreOpen(false)
+      setCallMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [moreOpen, callMenuOpen, promptOpen])
 
   useEffect(() => {
     if (typeof api.onTaskEvent !== 'function') return
@@ -356,12 +486,17 @@ export default function Chat({
     if (queuedTasks.length === 0) setTaskQueueOpen(false)
   }, [queuedTasks.length])
 
+  function scrollToBottom() {
+    const el = messagesRef.current
+    if (!el) return
+    // 直接滚到容器最底，不依赖底部锚点的 scrollIntoView（锚点和 flex gap 会让滚动条差一截）。
+    el.scrollTop = el.scrollHeight
+  }
+
   useEffect(() => {
     if (!active) return
     // 控制台关闭后重开/切回聊天页时，DOM 刚显示出来，等一帧再滚到底部
-    const frame = window.requestAnimationFrame(() => {
-      bottomRef.current?.scrollIntoView({ block: 'end' })
-    })
+    const frame = window.requestAnimationFrame(scrollToBottom)
     return () => window.cancelAnimationFrame(frame)
   }, [messages, busy, pending, active])
 
@@ -371,7 +506,7 @@ export default function Chat({
     const onFocus = () => {
       if (didFocusScroll.current) return
       didFocusScroll.current = true
-      window.requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: 'end' }))
+      window.requestAnimationFrame(scrollToBottom)
     }
     if (document.hasFocus()) onFocus()
     window.addEventListener('focus', onFocus)
@@ -431,20 +566,37 @@ export default function Chat({
 
   async function send() {
     const content = text.trim()
+    if (!content) return
+    await submitUserMessage(content, { clearInput: true })
+  }
+
+  async function submitUserMessage(
+    content: string,
+    options: { audio?: VoiceAudioMeta; clearInput?: boolean } = {}
+  ) {
     if (!content || historyLoading || confirmReq) return
     if ((busy || pending) && !taskActive) return
-    const user: Bubble = { id: ++seq, role: 'user', content }
+    const user: Bubble = {
+      id: ++seq,
+      role: 'user',
+      content,
+      ...(options.audio ? { audio: options.audio } : {})
+    }
     const next = [...messages, user]
     setMessages(next)
-    setText('')
+    if (options.clearInput !== false) setText('')
     inFlightRef.current += 1
     setBusy(true)
     setTaskStatus('')
     try {
       const history: ChatMessage[] = next
-        .filter((m) => m.content.trim() && !m.task)
+        .filter((m) => (m.content.trim() || m.audio) && !m.task)
         .slice(-20)
-        .map((m) => ({ role: m.role, content: m.content }))
+        .map((m) => ({
+          role: m.role,
+          content: m.content,
+          ...(m.audio ? { audio: m.audio } : {})
+        }))
       const r = await api.chatSend(history, 'chat')
       if (!r.ok) {
         setMessages((old) => [
@@ -486,6 +638,28 @@ export default function Chat({
         setConfirmReq(null)
         setConfirmBusy(false)
       }
+    }
+  }
+
+  async function sendVoiceMessage(payload: VoiceMessagePayload) {
+    if (!payload?.text || !payload.chunks?.length) return
+    if ((busy || pending) && !taskActive) {
+      notifyNotice('正在回复，稍后再发语音消息')
+      return
+    }
+    setVoiceMsgSending(true)
+    try {
+      const audioBase64 = encodeWavBase64(payload.chunks)
+      const saved = await api.saveVoiceMessage(audioBase64)
+      if (!saved.ok || !saved.audio) {
+        notifyNotice(saved.error || '语音消息保存失败')
+        return
+      }
+      void submitUserMessage(payload.text, { audio: saved.audio, clearInput: false })
+    } catch (error) {
+      notifyNotice(describeVoiceError(error))
+    } finally {
+      setVoiceMsgSending(false)
     }
   }
 
@@ -544,70 +718,240 @@ export default function Chat({
     }
   }
 
-  function clear() {
-    setMessages([WELCOME])
-    setText('')
-  }
-
+  const voiceRecording = voice.state.phase === 'recording'
+  const voiceMsgRecording = voiceMsg.state.phase === 'recording'
+  const voiceActive =
+    voice.state.starting ||
+    voice.state.phase === 'recording' ||
+    voice.state.phase === 'transcribing'
+  const voiceMsgActive =
+    voiceMsg.state.starting ||
+    voiceMsg.state.phase === 'recording' ||
+    voiceMsg.state.phase === 'transcribing'
+  const voiceDisabled =
+    (voice.state.phase === 'idle' && !voice.state.modelReady) ||
+    voice.state.starting ||
+    voice.state.phase === 'transcribing' ||
+    voiceMsgActive ||
+    voiceMsgSending
+  const voiceMsgDisabled =
+    !voiceMsg.state.modelReady ||
+    voiceMsg.state.starting ||
+    voiceMsg.state.phase === 'transcribing' ||
+    voiceActive ||
+    voiceMsgSending ||
+    ((busy || pending) && !taskActive)
+  const voiceAriaLabel = voice.state.starting
+    ? '正在打开麦克风'
+    : voice.state.phase === 'transcribing'
+      ? '正在转写'
+      : voiceRecording
+        ? '停止录音并转写'
+        : '开始语音输入'
+  const voiceMsgAriaLabel = voiceMsg.state.starting
+    ? '正在打开麦克风'
+    : voiceMsg.state.phase === 'transcribing'
+      ? '正在转写语音消息'
+      : voiceMsgRecording
+        ? '停止并发送语音'
+        : '发送语音'
+  const interimText =
+    voice.state.phase === 'recording' || voice.state.phase === 'transcribing' ? voicePartial : ''
+  const composerValue = interimText ? appendTranscript(text, interimText) : text
   return (
     <section className="page chat-page">
-      <header className="page-head">
-        <div>
-          <h1>聊天</h1>
-          <p>
-            聊天记录存本地，重新打开显示最近 {HISTORY_LIMIT} 条；需要动手时先过权限闸门。纯 GUI 任务走 Computer Use（默认单任务 30 动作 / 5 分钟 / 50 次模型调用）。
-          </p>
-          <div className="chat-speak-row">
-            <label className="chat-speak">
-              <input
-                type="checkbox"
-                checked={showDebug}
-                onChange={(e) => {
-                  const on = e.target.checked
-                  setShowDebug(on)
-                  try {
-                    localStorage.setItem('feiyu.showModelDebugDetails', on ? '1' : '0')
-                  } catch {}
-                }}
-              />
-              显示模型调用详情
-            </label>
-            <label className="chat-speak">
-              <input
-                type="checkbox"
-                checked={speakReply}
-                onChange={(e) => {
-                  const on = e.target.checked
-                  setSpeakReply(on)
-                  api.setChatSpeakReply(on)
-                }}
-              />
-              朗读回复
-            </label>
-          </div>
+      <header className="chat-topbar">
+        <div className="chat-topbar-title" title={personaName || '桌宠'}>
+          {personaName || '桌宠'}
         </div>
-        <div className="head-actions">
-          <button className="btn" onClick={() => setPromptOpen(true)} title="编辑意图判断、聊天回复、任务编排、电脑操作等模型提示词">
-            编辑提示词
-          </button>
-            <button
-              className="btn"
-              onClick={clear}
-              disabled={busy || pending}
-              title="只清空当前显示，聊天记录仍保存在本地"
+        <div className="chat-topbar-actions">
+          <button
+            type="button"
+            className="chat-icon-btn"
+            aria-label="聊天记录"
+            title="聊天记录"
+            onClick={() => {
+              setMoreOpen(false)
+              setCallMenuOpen(false)
+              setHistoryOpen(true)
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-            清空显示
+              <path d="M4 5h16v11H9.5L5 19.5V16H4z" />
+              <path d="M8 9h8M8 12h5" />
+            </svg>
           </button>
+          <div className="chat-menu-anchor" ref={callRef}>
+            <button
+              type="button"
+              className="chat-icon-btn"
+              aria-label="语音通话和视频通话"
+              title="语音通话 / 视频通话"
+              aria-expanded={callMenuOpen}
+              onClick={() => {
+                setCallMenuOpen((open) => !open)
+                setMoreOpen(false)
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6.6 3.8 9 3.5c.5 0 .9.3 1 .8l.7 3.1c.1.4 0 .8-.3 1L8.8 9.8a14 14 0 0 0 5.4 5.4l1.4-1.6c.3-.3.6-.4 1-.3l3.1.7c.5.1.8.5.8 1l-.3 2.4c-.1.7-.7 1.2-1.4 1.1C11 18.7 5.3 13 4.2 5.2c-.1-.7.4-1.3 1.1-1.4z" />
+              </svg>
+            </button>
+            {callMenuOpen && (
+              <div className="chat-popover chat-call-menu" role="menu">
+                <button
+                  type="button"
+                  className="chat-menu-row"
+                  role="menuitem"
+                  onClick={() => {
+                    setCallMenuOpen(false)
+                    notifyNotice('语音通话功能后续会做')
+                  }}
+                >
+                  <span className="chat-menu-row-icon" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M6.6 3.8 9 3.5c.5 0 .9.3 1 .8l.7 3.1c.1.4 0 .8-.3 1L8.8 9.8a14 14 0 0 0 5.4 5.4l1.4-1.6c.3-.3.6-.4 1-.3l3.1.7c.5.1.8.5.8 1l-.3 2.4c-.1.7-.7 1.2-1.4 1.1C11 18.7 5.3 13 4.2 5.2c-.1-.7.4-1.3 1.1-1.4z" />
+                    </svg>
+                  </span>
+                  <span className="chat-menu-label">语音通话</span>
+                  <span className="chat-menu-tag">后续</span>
+                </button>
+                <button
+                  type="button"
+                  className="chat-menu-row"
+                  role="menuitem"
+                  onClick={() => {
+                    setCallMenuOpen(false)
+                    notifyNotice('视频通话等桌宠有视觉能力后再做')
+                  }}
+                >
+                  <span className="chat-menu-row-icon" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <rect x="3" y="6" width="12" height="12" rx="2" />
+                      <path d="m15 10 6-3v10l-6-3z" />
+                    </svg>
+                  </span>
+                  <span className="chat-menu-label">视频通话</span>
+                  <span className="chat-menu-tag">后续</span>
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="chat-menu-anchor chat-more-anchor" ref={moreRef}>
+            <button
+              type="button"
+              className="chat-icon-btn"
+              aria-label="更多"
+              title="更多"
+              aria-expanded={moreOpen}
+              onClick={() => {
+                setMoreOpen((open) => !open)
+                setCallMenuOpen(false)
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.6" />
+                <circle cx="12" cy="12" r="1.6" />
+                <circle cx="19" cy="12" r="1.6" />
+              </svg>
+            </button>
+            {moreOpen && (
+              <div className="chat-popover chat-more-menu" role="menu">
+                <button
+                  type="button"
+                  className="chat-menu-row"
+                  role="menuitem"
+                  onClick={() => {
+                    setPromptOpen(true)
+                  }}
+                >
+                  <span className="chat-menu-label">编辑提示词</span>
+                  <span className="chat-menu-arrow" aria-hidden="true">›</span>
+                </button>
+                <label className="chat-menu-row chat-menu-switch">
+                  <span className="chat-menu-label">显示模型调用详情</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={showDebug}
+                    onChange={(e) => {
+                      const on = e.target.checked
+                      setShowDebug(on)
+                      try {
+                        localStorage.setItem('feiyu.showModelDebugDetails', on ? '1' : '0')
+                      } catch {}
+                    }}
+                  />
+                </label>
+                <label className="chat-menu-row chat-menu-switch">
+                  <span className="chat-menu-label">朗读回复</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={speakReply}
+                    onChange={(e) => {
+                      const on = e.target.checked
+                      setSpeakReply(on)
+                      api.setChatSpeakReply(on)
+                    }}
+                  />
+                </label>
+                <div className="chat-menu-note">
+                  聊天记录只保存在本机；让桌宠动手前会先征求你的同意。
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       <div className="chat-box">
-        <div className="chat-messages">
+        <div className="chat-messages" ref={messagesRef}>
           {messages.map((m) => (
             <div key={m.id} className={m.role === 'user' ? 'chat-row user' : 'chat-row assistant'}>
               <div className="chat-avatar">{m.role === 'user' ? '你' : '宠'}</div>
               <div className="chat-bubble-wrap">
-                {m.sticker ? (
+                {m.audio ? (
+                  <VoiceBubble audio={m.audio} transcript={m.content} />
+                ) : m.sticker ? (
                   <img className="chat-sticker" src={m.sticker.url} alt={m.sticker.label} />
                 ) : (
                   <div className="chat-bubble">{m.content}</div>
@@ -624,7 +968,6 @@ export default function Chat({
               <div className="chat-bubble thinking">{taskStatus || '正在想…'}</div>
             </div>
           )}
-          <div ref={bottomRef} />
         </div>
 
         {queuedTasks.length > 0 && (
@@ -700,11 +1043,15 @@ export default function Chat({
           </div>
         )}
 
-        <div className="chat-input-row">
+        <div className="chat-composer">
           <textarea
-            value={text}
+            ref={textareaRef}
+            className="chat-composer-input"
+            value={composerValue}
+            readOnly={voiceActive}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              if (voiceActive || voiceMsgActive) return
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 void send()
@@ -719,24 +1066,165 @@ export default function Chat({
             }
             rows={2}
           />
-          <button
-            className="btn primary"
-            disabled={
-              !text.trim() ||
-              historyLoading ||
-              !!confirmReq ||
-              ((busy || pending) && !taskActive)
-            }
-            onClick={send}
-          >
-            {busy && !taskActive ? '发送中…' : '发送'}
-          </button>
+          <div className="chat-composer-toolbar">
+            <button
+              type="button"
+              className={`chat-tool-btn${voiceRecording ? ' recording' : ''}`}
+              disabled={voiceDisabled}
+              aria-pressed={voiceRecording}
+              aria-label={voiceAriaLabel}
+              data-tooltip="语音输入文字"
+              onClick={() => {
+                if (!voiceRecording) setVoicePartial('')
+                voice.click()
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path
+                  d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+            <div className="chat-composer-spacer" />
+            {voiceMsg.state.phase === 'recording' || voiceMsg.state.phase === 'transcribing' ? (
+              <div className="chat-voice-recording-controls" role="group" aria-label="语音消息录音">
+                <button
+                  type="button"
+                  className="chat-voice-recording-cancel"
+                  aria-label="取消录音"
+                  title="取消"
+                  disabled={voiceMsg.state.phase !== 'recording'}
+                  onClick={() => {
+                    setVoiceMsgAction(null)
+                    voiceMsg.cancel()
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="17"
+                    height="17"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="chat-voice-recording-pill"
+                  aria-label="转文字"
+                  title="转文字"
+                  disabled={voiceMsg.state.phase !== 'recording'}
+                  onClick={() => {
+                    setVoiceMsgAction('transcribe')
+                    voiceMsg.finish('transcribe')
+                  }}
+                >
+                  {voiceMsg.state.phase === 'recording' ? (
+                    <>
+                      <span className="chat-voice-recording-label">转文字</span>
+                      <span className="chat-voice-recording-dots" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    </>
+                  ) : (
+                    <span className="chat-voice-recording-status">
+                      {voiceMsgAction === 'transcribe' ? '正在转文字…' : '正在发送…'}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="chat-voice-recording-send"
+                  aria-label="发送"
+                  title="发送语音消息"
+                  disabled={voiceMsg.state.phase !== 'recording'}
+                  onClick={() => {
+                    setVoiceMsgAction('send')
+                    voiceMsg.finish('send')
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 19V5M6 11l6-6 6 6" />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={`chat-voice-send-btn${voiceMsgRecording ? ' recording' : ''}`}
+                  disabled={voiceMsgDisabled}
+                  aria-pressed={voiceMsgRecording}
+                  aria-label={voiceMsgAriaLabel}
+                  data-tooltip="发语音"
+                  onClick={() => {
+                    setVoiceMsgAction(null)
+                    voiceMsg.click()
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <path
+                      d="M7.5 12h1.5M10.5 8.5v7M13.5 9.5v5M16.5 12h.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  className="btn primary chat-send-btn"
+                  disabled={
+                    !text.trim() ||
+                    historyLoading ||
+                    !!confirmReq ||
+                    voiceActive ||
+                    ((busy || pending) && !taskActive)
+                  }
+                  onClick={() => void send()}
+                >
+                  {busy && !taskActive ? '发送中…' : '发送'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
       <PromptEditorModal
         open={promptOpen}
         onClose={() => setPromptOpen(false)}
         onSaved={() => notifyNotice('提示词已保存，下一次调用生效')}
+      />
+      <ChatHistoryModal
+        open={historyOpen}
+        personaName={personaName || '桌宠'}
+        onClose={() => setHistoryOpen(false)}
       />
       {notice && <div className="toast">{notice}</div>}
     </section>

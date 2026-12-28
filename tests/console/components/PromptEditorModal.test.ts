@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-vi.mock('../api', () => {
+vi.mock('../../../console/src/api', () => {
   const prompts = {
     intent: '意图',
     chat: '聊天',
@@ -24,7 +24,7 @@ vi.mock('../api', () => {
   }
 })
 
-import PromptEditorModal from './PromptEditorModal'
+import PromptEditorModal from '../../../console/src/components/PromptEditorModal'
 
 afterEach(() => cleanup())
 

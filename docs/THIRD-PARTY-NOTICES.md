@@ -20,6 +20,7 @@
 | pdfjs-dist | 6.5.438 | Apache-2.0 | https://github.com/mozilla/pdf.js |
 | rapidocr-node | 0.3.4 | Apache-2.0 | https://github.com/OSpoon/RapidOCRNode |
 | react / react-dom | 18.3.1 | MIT | https://github.com/facebook/react |
+| sherpa-onnx-node / sherpa-onnx-win-x64 | 2.0.4 | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
 | turndown | 7.2.5 | MIT | https://github.com/mixmark-io/turndown |
 | yaml | 2.9.1 | ISC | https://github.com/eemeli/yaml |
 | onnxruntime-node / onnxruntime-common | 1.30.0 | MIT | https://github.com/microsoft/onnxruntime |
@@ -34,6 +35,8 @@ Electron 发行版自带 Chromium、Node.js 及其他第三方组件的许可文
 
 ## 本地语音
 
+- **sherpa-onnx / sherpa-onnx-node 2.0.4（Windows x64 原生包）**：Apache-2.0，来源 https://github.com/k2-fsa/sherpa-onnx 。许可文本见 `third-party/APACHE-2.0.txt`。
+- **SenseVoiceSmall 语音识别模型（ONNX int8 转换版）**：来自 FunAudioLLM/SenseVoice（https://github.com/FunAudioLLM/SenseVoice ）的 SenseVoiceSmall 权重，由 sherpa-onnx 项目转换为 ONNX 格式（https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 ）。模型名称保留为 SenseVoiceSmall；模型权重按 FunASR Model Open Source License Agreement v1.1 使用，版权归阿里巴巴集团（Alibaba Group）等相关权利人所有，具体条款见 `third-party/FUNASR-MODEL-LICENSE.txt`。模型在本机运行；语音输入时原始音频不上传。
 - **Piper 1.2.0**：来自 https://github.com/rhasspy/piper ，MIT 许可，Copyright (c) 2022 Michael Hansen。许可文本见 `third-party/PIPER-LICENSE.txt`。
 - **eSpeak NG**：Piper 的语音合成运行时使用 eSpeak NG 数据及其随包组件；eSpeak NG 以 GPL-3.0-or-later 发布，来源 https://github.com/espeak-ng/espeak-ng 。许可文本见 `third-party/GPL-3.0.txt`。本安装包附带的 eSpeak NG 仅作为 Piper 运行所需的本地组件随附。
 - **中文语音模型 `zh_CN-huayan-medium`**：来自 https://huggingface.co/rhasspy/piper-voices ，上游仓库标注的许可为 MIT；该语音的训练数据来源为 HuaYan TTS（https://github.com/PlayVoice/HuaYan_TTS），训练数据的授权情况未在本项目内进一步核实。用于商业发布前应向语音权利方确认。
@@ -55,5 +58,6 @@ Electron 发行版自带 Chromium、Node.js 及其他第三方组件的许可文
 - `third-party/DSH-PET-LICENSE.txt`：dsh-pet 的 MIT 许可文本。
 - `third-party/GPL-3.0.txt`：GNU GPL v3 文本（eSpeak NG 使用 GPL-3.0-or-later）。
 - `third-party/APACHE-2.0.txt`：Apache License 2.0 文本（RapidOCR 及其相关依赖）。
+- `third-party/FUNASR-MODEL-LICENSE.txt`：FunASR Model Open Source License Agreement v1.1（SenseVoiceSmall 模型权重）。
 
 CC BY-NC-SA 4.0 全文见 https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans ，许可摘要见 https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans 。

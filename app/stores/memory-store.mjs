@@ -229,10 +229,29 @@ function compactRefList(list, fields) {
   return JSON.stringify(out)
 }
 
-export function addChatMessage(sessionId, role, content, sticker = null, refs = null) {
+function compactAudio(audio) {
+  if (!audio || typeof audio !== 'object') return ''
+  const id = String(audio.id || '').slice(0, 80)
+  const mime = String(audio.mime || '').slice(0, 40)
+  const durationMs = Number(audio.durationMs)
+  if (!id || mime !== 'audio/wav' || !Number.isFinite(durationMs) || durationMs <= 0) return ''
+  return JSON.stringify({ id, mime, durationMs: Math.round(durationMs) })
+}
+
+export function addChatMessage(
+  sessionId,
+  role,
+  content,
+  sticker = null,
+  refs = null,
+  source = 'chat',
+  audio = null
+) {
   const t = String(content || '').trim()
   const stickerText = compactSticker(sticker)
-  if (!t && !stickerText) return null
+  const audioText = compactAudio(audio)
+  if (!t && !stickerText && !audioText) return null
+  const sourceText = String(source || 'chat').trim().slice(0, 40) || 'chat'
   const knowledgeRefs = compactRefList(refs && refs.knowledgeRefs, [
     ['docId', 120],
     ['title', 300],
@@ -254,7 +273,7 @@ export function addChatMessage(sessionId, role, content, sticker = null, refs = 
   ])
   const info = db()
     .prepare(
-      'INSERT INTO chat_messages(session_id, role, content, sticker, knowledge_refs, web_refs, created_at) VALUES(?,?,?,?,?,?,?)'
+      'INSERT INTO chat_messages(session_id, role, content, sticker, knowledge_refs, web_refs, source, audio, created_at) VALUES(?,?,?,?,?,?,?,?,?)'
     )
     .run(
       String(sessionId),
@@ -263,6 +282,8 @@ export function addChatMessage(sessionId, role, content, sticker = null, refs = 
       stickerText,
       knowledgeRefs,
       webRefs,
+      sourceText,
+      audioText,
       Date.now()
     )
   return Number(info.lastInsertRowid) || null
@@ -282,37 +303,82 @@ export function updateChatMessageSticker(messageId, sticker) {
   }
 }
 
+function parseChatMessageRow(r) {
+  let sticker = null
+  let knowledgeRefs = []
+  let webRefs = []
+  let audio = null
+  try {
+    if (r.sticker) sticker = JSON.parse(r.sticker)
+  } catch {}
+  try {
+    if (r.knowledge_refs) knowledgeRefs = JSON.parse(r.knowledge_refs)
+  } catch {}
+  try {
+    if (r.web_refs) webRefs = JSON.parse(r.web_refs)
+  } catch {}
+  try {
+    if (r.audio) audio = JSON.parse(r.audio)
+  } catch {}
+  return {
+    id: Number(r.id),
+    role: String(r.role),
+    content: String(r.content || ''),
+    source: String(r.source || 'chat'),
+    audio: audio || null,
+    createdAt: Number(r.created_at),
+    sticker,
+    knowledgeRefs: Array.isArray(knowledgeRefs) ? knowledgeRefs : [],
+    webRefs: Array.isArray(webRefs) ? webRefs : []
+  }
+}
+
 /** 控制台重新打开聊天页时恢复最近几条消息（按时间正序返回）。 */
 export function recentChatMessages(limit = 20) {
   const n = Math.max(1, Math.min(50, Number(limit) || 20))
   const rows = db()
     .prepare(
-      'SELECT id, role, content, sticker, knowledge_refs, web_refs, created_at FROM chat_messages ORDER BY id DESC LIMIT ?'
+      'SELECT id, role, content, sticker, knowledge_refs, web_refs, source, audio, created_at FROM chat_messages ORDER BY id DESC LIMIT ?'
     )
     .all(n)
-  return rows.reverse().map((r) => {
-    let sticker = null
-    let knowledgeRefs = []
-    let webRefs = []
-    try {
-      if (r.sticker) sticker = JSON.parse(r.sticker)
-    } catch {}
-    try {
-      if (r.knowledge_refs) knowledgeRefs = JSON.parse(r.knowledge_refs)
-    } catch {}
-    try {
-      if (r.web_refs) webRefs = JSON.parse(r.web_refs)
-    } catch {}
-    return {
-      id: Number(r.id),
-      role: String(r.role),
-      content: String(r.content || ''),
-      createdAt: Number(r.created_at),
-      sticker,
-      knowledgeRefs: Array.isArray(knowledgeRefs) ? knowledgeRefs : [],
-      webRefs: Array.isArray(webRefs) ? webRefs : []
-    }
-  })
+  return rows.reverse().map(parseChatMessageRow)
+}
+
+function escapeLike(text) {
+  return String(text).replace(/[\\%_]/g, (ch) => '\\' + ch)
+}
+
+/**
+ * 聊天记录面板分页：按 id 倒序返回（最新在上），传 beforeId 取更早一批；
+ * query 会搜索全部本地聊天内容（含语音转写），不限于当前已加载的页面。
+ */
+export function chatHistoryPage(options = {}) {
+  const limit = Math.max(1, Math.min(100, Number(options.limit) || 30))
+  const beforeId = Math.max(0, Number(options.beforeId) || 0)
+  const query = String(options.query || '').trim().slice(0, 100)
+  const where = []
+  const params = []
+  if (beforeId > 0) {
+    where.push('id < ?')
+    params.push(beforeId)
+  }
+  if (query) {
+    const like = '%' + escapeLike(query) + '%'
+    where.push("(content LIKE ? ESCAPE '\\' OR sticker LIKE ? ESCAPE '\\')")
+    params.push(like, like)
+  }
+  const sql =
+    'SELECT id, role, content, sticker, knowledge_refs, web_refs, source, audio, created_at FROM chat_messages' +
+    (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+    ' ORDER BY id DESC LIMIT ?'
+  const rows = db()
+    .prepare(sql)
+    .all(...params, limit + 1)
+  const hasMore = rows.length > limit
+  return {
+    items: (hasMore ? rows.slice(0, limit) : rows).map(parseChatMessageRow),
+    hasMore
+  }
 }
 
 function localDate(ms) {
@@ -439,9 +505,26 @@ export function dailyMemoryBackfillDates(days = 7) {
 export function todayMessages(date) {
   return db()
     .prepare(
-      'SELECT id, role, content, created_at FROM chat_messages WHERE created_at >= ? AND created_at < ? ORDER BY id'
+      'SELECT id, role, content, source, created_at FROM chat_messages WHERE created_at >= ? AND created_at < ? ORDER BY id'
     )
     .all(new Date(`${date}T00:00:00`).getTime(), new Date(`${date}T23:59:59.999`).getTime())
+}
+
+/**
+ * 最近一次用户回应（发消息、点击、拖动）之后，桌宠连续发出的主动消息条数。
+ * 主动消息记录在 chat_messages 且 source = 'monologue'。
+ */
+export function countUnansweredProactiveMessages() {
+  const lastUser = db()
+    .prepare("SELECT COALESCE(MAX(id), 0) AS id FROM chat_messages WHERE role = 'user'")
+    .get()
+  const lastUserId = Number(lastUser && lastUser.id) || 0
+  const row = db()
+    .prepare(
+      "SELECT COUNT(*) AS count FROM chat_messages WHERE role = 'assistant' AND source = 'monologue' AND id > ?"
+    )
+    .get(lastUserId)
+  return Number(row && row.count) || 0
 }
 
 export function dateMemories(date) {

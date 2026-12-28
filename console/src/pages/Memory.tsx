@@ -4,6 +4,7 @@ import { CopyableTextarea } from '../components/CopyButton'
 import DatePicker from '../components/DatePicker'
 import GenerateMemoryModal from '../components/GenerateMemoryModal'
 import PromptEditorModal from '../components/PromptEditorModal'
+import RefreshButton from '../components/RefreshButton'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { MEMORY_KINDS, memoryKindLabel } from '../lib/memoryKinds'
 import type {
@@ -371,10 +372,7 @@ export default function Memory({ active }: { active: boolean }) {
   return (
     <section className="page memory-page">
       <header className="page-head">
-        <div>
-          <h1>人设与记忆</h1>
-          <p>人设卡、核心记忆、长期记忆和每日摘要</p>
-        </div>
+        <h1>人设与记忆</h1>
         <div className="head-actions">
           <select
             className="select memory-persona-select"
@@ -390,11 +388,10 @@ export default function Memory({ active }: { active: boolean }) {
           <button className="btn" onClick={openAddPersona} disabled={busy}>
             新增人设
           </button>
-          <button className="btn" onClick={load} disabled={busy}>
-            刷新
-          </button>
+          <RefreshButton onClick={load} disabled={busy} />
         </div>
       </header>
+      <p className="page-desc">人设卡、核心记忆、长期记忆和每日摘要</p>
 
       <div className="panel">
         <div className="memory-persona-head">

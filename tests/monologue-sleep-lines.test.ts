@@ -16,7 +16,9 @@ vi.mock('../app/stores/schedule.mjs', () => ({ currentNightClock: () => false })
 vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '' }))
 vi.mock('../app/stores/memory-store.mjs', () => ({
   buildMemoryContext: () => '',
-  latestDailySummary: () => null
+  latestDailySummary: () => null,
+  recentChatMessages: () => [],
+  countUnansweredProactiveMessages: () => 0
 }))
 vi.mock('../app/core/time-context.mjs', () => ({ timeContextLine: () => '' }))
 vi.mock('../app/core/prompt-store.mjs', () => ({ getPrompts: () => ({ monologue: '' }) }))

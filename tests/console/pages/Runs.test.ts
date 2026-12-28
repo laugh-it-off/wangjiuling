@@ -8,7 +8,7 @@ import {
   sumModelCallCache,
   taskModelUsage,
   visionStatsSuffix
-} from './Runs'
+} from '../../../console/src/pages/Runs'
 
 describe('run model call usage', () => {
   it('adds task model calls and computer-use model calls without hiding either', () => {

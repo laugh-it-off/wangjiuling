@@ -5,6 +5,7 @@ import { MEMORY_KINDS, type MemoryKind } from '../lib/memoryKinds'
 import ImageZoom from '../components/ImageZoom'
 import { ModelDebugCalls, modelUsageSummary } from '../components/ModelDebug'
 import { CopyablePre } from '../components/CopyButton'
+import RefreshButton from '../components/RefreshButton'
 
 interface RunRecord {
   version?: number
@@ -726,19 +727,15 @@ export default function Runs() {
   return (
     <section className="page runs-page">
       <header className="page-head">
-        <div>
-          <h1>运行记录</h1>
-          <p>每次任务、主动说话、记忆整理和每日摘要各一条记录</p>
-        </div>
+        <h1>运行记录</h1>
         <div className="head-actions">
           <button className="btn" type="button" disabled={exporting} onClick={() => void exportLogs()}>
             {exporting ? '正在导出…' : '导出诊断日志'}
           </button>
-          <button className="btn" type="button" onClick={() => void load()}>
-            刷新
-          </button>
+          <RefreshButton onClick={() => void load()} />
         </div>
       </header>
+      <p className="page-desc">每次任务、主动说话、记忆整理和每日摘要各一条记录</p>
 
       {error && <div className="error">{error}</div>}
       <div className="runs-layout">

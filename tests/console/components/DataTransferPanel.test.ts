@@ -33,9 +33,9 @@ const { apiMock } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('../api', () => ({ api: apiMock }))
+vi.mock('../../../console/src/api', () => ({ api: apiMock }))
 
-import DataTransferPanel from './DataTransferPanel'
+import DataTransferPanel from '../../../console/src/components/DataTransferPanel'
 
 function inputFor(labelText: string): HTMLInputElement {
   const label = screen.getByText(labelText).closest('label') as HTMLElement

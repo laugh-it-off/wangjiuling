@@ -159,6 +159,8 @@ export function openDb() {
       sticker TEXT NOT NULL DEFAULT '',
       knowledge_refs TEXT NOT NULL DEFAULT '[]',
       web_refs TEXT NOT NULL DEFAULT '[]',
+      source TEXT NOT NULL DEFAULT 'chat',
+      audio TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id, id);
@@ -192,6 +194,12 @@ export function openDb() {
     }
     if (!cols.some((c) => c.name === 'web_refs')) {
       db.exec("ALTER TABLE chat_messages ADD COLUMN web_refs TEXT NOT NULL DEFAULT '[]'")
+    }
+    if (!cols.some((c) => c.name === 'source')) {
+      db.exec("ALTER TABLE chat_messages ADD COLUMN source TEXT NOT NULL DEFAULT 'chat'")
+    }
+    if (!cols.some((c) => c.name === 'audio')) {
+      db.exec("ALTER TABLE chat_messages ADD COLUMN audio TEXT NOT NULL DEFAULT ''")
     }
   } catch {}
   // 旧表和旧列清理：会话摘要/任务队列/运行索引数据库版都不再使用，运行历史走 data/runs 文件

@@ -124,6 +124,7 @@ function sectionForPayloadRel(rel) {
   if (rel === 'models.json') return 'models'
   if (rel === 'permissions.json') return 'permissions'
   if (rel === 'memory.db') return 'memory'
+  if (rel.startsWith('voice-messages/')) return 'memory'
   for (const [section, dir] of Object.entries(DIRECTORY_SECTIONS)) {
     if (rel.startsWith(dir + '/')) return section
   }
@@ -684,7 +685,12 @@ function backupPathList(section) {
   if (section === 'config') return CONFIG_FILES.map((name) => ({ rel: name, kind: 'file' }))
   if (section === 'models') return [{ rel: 'models.json', kind: 'file' }]
   if (section === 'permissions') return [{ rel: 'permissions.json', kind: 'file' }]
-  if (section === 'memory') return MEMORY_SIDECARS.map((name) => ({ rel: name, kind: 'file' }))
+  if (section === 'memory') {
+    return [
+      ...MEMORY_SIDECARS.map((name) => ({ rel: name, kind: 'file' })),
+      { rel: 'voice-messages', kind: 'dir' }
+    ]
+  }
   if (section === 'apiKeys') return []
   if (section === 'persona') return [{ rel: 'persona', kind: 'dir' }]
   if (section === 'knowledge') return [{ rel: 'knowledge', kind: 'dir' }]
@@ -749,6 +755,8 @@ function applySections(dataDir, stageDir, sections) {
     if (section === 'memory') {
       for (const name of MEMORY_SIDECARS) removePath(path.join(dataDir, name))
       copyFileIfExists(path.join(payloadDir, 'memory.db'), path.join(dataDir, 'memory.db'))
+      removePath(path.join(dataDir, 'voice-messages'))
+      copyDirectory(path.join(payloadDir, 'voice-messages'), path.join(dataDir, 'voice-messages'))
       continue
     }
     if (section === 'apiKeys') continue
@@ -867,6 +875,7 @@ export function exportPersonalData({
     }
     if (selected.has('memory')) {
       snapshotSqlite(path.join(dataDir, 'memory.db'), path.join(payloadDir, 'memory.db'))
+      copyDirectory(path.join(dataDir, 'voice-messages'), path.join(payloadDir, 'voice-messages'))
     }
     if (selected.has('knowledge')) {
       const source = path.join(dataDir, 'knowledge')

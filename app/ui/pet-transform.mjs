@@ -344,21 +344,16 @@ let mouseWatch = null
         dragShown = true
         const currentSkin = getCurrentSkin()
         if (currentSkin && currentSkin.renderer === 'sprite') {
-          const interactionModelEnabled = getInteractionModelEnabled()
           const hasDraggedAnim = hasAnim('emote.dragged')
           if (hasDraggedAnim) {
             petPlay('emote.dragged', {
               manual: true,
               loop: true,
               hold: true,
-              silentBubble: interactionModelEnabled
+              silentBubble: true
             })
           }
-          if (interactionModelEnabled) {
-            void replyInteraction('drag', () => maybeBubbleFor('emote.dragged', true, true))
-          } else if (!hasDraggedAnim) {
-            maybeBubbleFor('emote.dragged', true, true)
-          }
+          void replyInteraction('drag', () => maybeBubbleFor('emote.dragged', true, true))
           if (hasDraggedAnim) void startMouseWatch()
         }
       }

@@ -13,9 +13,9 @@ const { apiMock } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('../api', () => ({ api: apiMock }))
+vi.mock('../../../console/src/api', () => ({ api: apiMock }))
 
-import Settings from './Settings'
+import Settings from '../../../console/src/pages/Settings'
 
 const state: any = {
   scale: 80,
@@ -119,10 +119,22 @@ describe('Settings action frequency', () => {
     expect(screen.queryByText(/默认关闭；Computer Use 任务和直接工具黄档都受它控制/)).toBeNull()
     expect(screen.queryByText(/直接工具黄档和普通 Computer Use 任务跳过确认/)).toBeNull()
     expect(
-      screen.getByText(
-        '红档和敏感动作仍逐次确认，敏感应用需任务级授权；普通 Computer Use 任务不再每次询问目标/范围；直接工具黄档连续成功 5 次自动放行，失败清零。'
-      )
+      screen.getByText('红档和敏感操作仍逐次确认；普通电脑操作不再每次询问目标或范围。')
     ).toBeTruthy()
+  })
+
+  it('keeps recording toggles on one row with short labels', () => {
+    render(createElement(Settings, { state, onRefresh: vi.fn() }))
+    const auto = screen.getByText('自动录屏').closest('label') as HTMLElement
+    const systemAudio = screen.getByText('录制系统声音').closest('label') as HTMLElement
+    const microphone = screen.getByText('录制麦克风').closest('label') as HTMLElement
+    expect(auto.parentElement).toBe(systemAudio.parentElement)
+    expect(auto.parentElement).toBe(microphone.parentElement)
+    expect(auto.textContent).toBe('自动录屏')
+    expect(microphone.textContent).toBe('录制麦克风')
+    expect(screen.getByText('全屏')).toBeTruthy()
+    expect(screen.getByText('目标窗口')).toBeTruthy()
+    expect(screen.queryByText(/仅目标 GUI/)).toBeNull()
   })
 
   it('defaults the online voice to Xiaoxiao and drops the persona suffix', () => {

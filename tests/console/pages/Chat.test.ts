@@ -15,9 +15,9 @@ const mocks = vi.hoisted(() => ({
   live: null as null | ((message: any) => void)
 }))
 
-vi.mock('../api', () => ({ api: mocks.api }))
+vi.mock('../../../console/src/api', () => ({ api: mocks.api }))
 
-import Chat from './Chat'
+import Chat from '../../../console/src/pages/Chat'
 
 beforeEach(() => {
   mocks.api.getChatHistory.mockReset()
@@ -198,6 +198,6 @@ describe('Chat live messages from bubbles and voice', () => {
 
     expect(await screen.findByText('回复')).toBeTruthy()
     expect(document.querySelectorAll('.chat-meta')).toHaveLength(0)
-    expect(document.querySelector('.chat-speak')?.getAttribute('title')).toBeNull()
+    expect(screen.queryByText('显示模型调用详情')).toBeNull()
   })
 })

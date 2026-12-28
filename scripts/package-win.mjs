@@ -79,6 +79,20 @@ function findFile(dir, name) {
   return ''
 }
 
+// P5 本地语音输入（SenseVoice）随包分发；模型或原生运行库缺了直接拒绝打包。
+const requiredVoiceFiles = [
+  'hands/asr-models/sensevoice-small-int8/model.int8.onnx',
+  'hands/asr-models/sensevoice-small-int8/tokens.txt',
+  'node_modules/sherpa-onnx-node/package.json',
+  'node_modules/sherpa-onnx-win-x64/sherpa-onnx.node'
+]
+for (const rel of requiredVoiceFiles) {
+  if (!fs.existsSync(path.join(root, rel))) {
+    console.error(`[pack] 缺少本地语音输入文件：${rel}；请先运行 npm install 和 npm run setup:models`)
+    process.exit(1)
+  }
+}
+
 run(['scripts/build-model-integrity.mjs'])
 run(['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'])
 run(['node_modules/typescript/bin/tsc', '-p', 'console/tsconfig.json'])

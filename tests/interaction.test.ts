@@ -82,4 +82,43 @@ describe('pet interaction replies', () => {
     )
     expect(generateInteractionReply).toHaveBeenCalledWith('click', '推眼镜浅笑')
   })
+
+  it('records the click action and reply into chat history', async () => {
+    const petPlay = vi.fn()
+    const generateInteractionReply = vi.fn(async () => '戳我干嘛呀')
+    const maybeBubbleFor = vi.fn()
+    const showBubble = vi.fn()
+    const recordChatEntry = vi.fn(() => ({ ok: true, id: 77 }))
+    const onUserEngagement = vi.fn()
+    initInteraction({
+      behaviorCtl: {
+        hasAnim: () => false,
+        isAnimBusy: () => false,
+        wakeUp: () => {},
+        petPlay
+      },
+      monologueCtl: { generateInteractionReply, maybeBubbleFor },
+      skinCtl: {
+        getCurrentSkin: () => ({ renderer: 'sprite', anims: { 'state.idle': {} } })
+      },
+      bubbleCtl: { showBubble },
+      settingsCtl: { getInteractionModelEnabled: () => true },
+      recordChatEntry,
+      onUserEngagement
+    })
+    const handler = mock.handlers.get('pet:interact')
+    await handler?.({})
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(generateInteractionReply).toHaveBeenCalledWith('click', '', { excludeMessageId: 77 })
+    expect(recordChatEntry).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ role: 'user', content: '（戳了戳你）', source: 'interaction' })
+    )
+    expect(recordChatEntry).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ role: 'assistant', content: '戳我干嘛呀', source: 'interaction' })
+    )
+    expect(onUserEngagement).toHaveBeenCalled()
+  })
 })

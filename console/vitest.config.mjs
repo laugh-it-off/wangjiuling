@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     pool: 'threads',
-    include: ['console/src/**/*.test.ts']
+    include: ['tests/console/**/*.test.ts']
   }
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, moodFace } from './format'
+import { formatBytes, moodFace } from '../../../console/src/lib/format'
 
 describe('format', () => {
   it('maps mood to face', () => {

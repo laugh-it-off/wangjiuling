@@ -7,7 +7,9 @@ export function initInteraction(hooks = {}) {
     monologueCtl,
     skinCtl,
     bubbleCtl,
-    settingsCtl
+    settingsCtl,
+    recordChatEntry = () => null,
+    onUserEngagement = () => {}
   } = hooks
 
   // 点击回应：多个可选，随机不重复（视频形象用；3D 由渲染层自己播 contact）
@@ -37,14 +39,35 @@ export function initInteraction(hooks = {}) {
   }
 
   async function replyInteraction(kind, fallback, actionLabel = '') {
+    const actionText = kind === 'drag' ? '（把你从桌面上拖了起来）' : '（戳了戳你）'
+    let recordedActionId = 0
     try {
-      const text = await monologueCtl.generateInteractionReply(kind, actionLabel)
+      const recorded = recordChatEntry({ role: 'user', content: actionText, source: 'interaction' })
+      recordedActionId = Number(recorded && recorded.id) || 0
+      onUserEngagement()
+    } catch {}
+    let text = ''
+    try {
+      const reply = recordedActionId
+        ? await monologueCtl.generateInteractionReply(kind, actionLabel, {
+            excludeMessageId: recordedActionId
+          })
+        : await monologueCtl.generateInteractionReply(kind, actionLabel)
+      text = String(reply || '').trim()
       if (text) {
         bubbleCtl.showBubble(text, 3200, false, 2)
-        return
       }
     } catch {}
-    if (fallback) fallback()
+    if (!text && fallback) {
+      try {
+        text = String(fallback() || '').trim()
+      } catch {}
+    }
+    if (text) {
+      try {
+        recordChatEntry({ role: 'assistant', content: text, source: 'interaction' })
+      } catch {}
+    }
   }
 
   function playClickFace() {
@@ -58,20 +81,16 @@ export function initInteraction(hooks = {}) {
       lastClickFace = pick
       behaviorCtl.petPlay(pick, {
         forceBubble: true,
-        silentBubble: settingsCtl.getInteractionModelEnabled()
+        silentBubble: true
       })
     }
     const actionLabel = pick ? clickActionLabel(pick) : ''
-    if (settingsCtl.getInteractionModelEnabled()) {
-      void replyInteraction(
-        'click',
-        () => monologueCtl.maybeBubbleFor(pick || 'emote.happy', true),
-        actionLabel
-      )
-    } else if (!pick) {
-      // 形象没有点击表情动画时，仍然要有互动回应；动画是可选表现，不是说话的前置条件。
-      monologueCtl.maybeBubbleFor('emote.happy', true)
-    }
+    // 点击一定进聊天记录；没有互动模型或模型失败时用预设台词兜底。
+    void replyInteraction(
+      'click',
+      () => monologueCtl.maybeBubbleFor(pick || 'emote.happy', true),
+      actionLabel
+    )
   }
 
   function applyTouch(now) {
@@ -102,15 +121,11 @@ export function initInteraction(hooks = {}) {
       // 3D：contact 由渲染层自己播，这里补一句点击台词
       const cands = CLICK_FACES.filter((s) => behaviorCtl.hasAnim(s))
       const pick = cands.length ? cands[Math.floor(Math.random() * cands.length)] : 'emote.happy'
-      if (settingsCtl.getInteractionModelEnabled()) {
-        void replyInteraction(
-          'click',
-          () => monologueCtl.maybeBubbleFor(pick, true),
-          clickActionLabel(pick)
-        )
-      } else {
-        monologueCtl.maybeBubbleFor(pick, true)
-      }
+      void replyInteraction(
+        'click',
+        () => monologueCtl.maybeBubbleFor(pick, true),
+        clickActionLabel(pick)
+      )
     }
   })
 

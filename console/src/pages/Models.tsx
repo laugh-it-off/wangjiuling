@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   api,
   type ModelChatResult,
@@ -12,6 +12,7 @@ import {
   type ReasoningLevel
 } from '../api'
 import { useEscapeKey } from '../hooks/useEscapeKey'
+import RefreshButton from '../components/RefreshButton'
 
 const PROVIDER_ID_RE = /^[a-z][a-z0-9-]{0,63}$/
 const REASONING_LEVEL_OPTIONS = ['minimal', 'low', 'medium', 'high', 'max', 'xhigh']
@@ -471,9 +472,54 @@ export default function Models({
   const [embeddingOnlineModelsError, setEmbeddingOnlineModelsError] = useState('')
   const [embeddingLocalModelsError, setEmbeddingLocalModelsError] = useState('')
   const [embeddingCustomModels, setEmbeddingCustomModels] = useState<string[]>([])
+  const [embeddingReloadTick, setEmbeddingReloadTick] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number; bottom: number } | null>(null)
+  const headMenuRef = useRef<HTMLDivElement | null>(null)
+  const pageRef = useRef<HTMLElement | null>(null)
+  const headerRef = useRef<HTMLElement | null>(null)
   const toastTimer = useRef<number | null>(null)
 
   useEscapeKey(Boolean(deleteProviderTarget), () => setDeleteProviderTarget(null))
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onMouseDown = (event: MouseEvent) => {
+      if (!headMenuRef.current?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return
+    function updateMenuPos() {
+      const page = pageRef.current
+      const header = headerRef.current
+      if (!page || !header) return
+      const hr = header.getBoundingClientRect()
+      const pr = page.getBoundingClientRect()
+      const main = page.closest('.main') as HTMLElement | null
+      const mr = main?.getBoundingClientRect()
+      const paddingBottom = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0 : 16
+      const bottom = mr ? Math.max(16, window.innerHeight - (mr.bottom - paddingBottom)) : 16
+      setMenuPos({
+        top: Math.max(0, Math.round(hr.bottom)),
+        right: Math.max(0, Math.round(window.innerWidth - pr.right)),
+        bottom: Math.round(bottom)
+      })
+    }
+    updateMenuPos()
+    window.addEventListener('resize', updateMenuPos)
+    return () => window.removeEventListener('resize', updateMenuPos)
+  }, [menuOpen])
 
   async function load() {
     try {
@@ -482,6 +528,13 @@ export default function Models({
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
+  }
+
+  async function refreshModels() {
+    await load()
+    // 顶栏“刷新”除了重读模型配置，也要重拉知识库嵌入的供应商模型列表；
+    // 仅在供应商变化时才请求的话，手动点刷新会继续显示上次的旧列表/错误。
+    setEmbeddingReloadTick((n) => n + 1)
   }
 
   useEffect(() => {
@@ -562,7 +615,7 @@ export default function Models({
     return () => {
       active = false
     }
-  }, [embeddingDraft.onlineProviderId])
+  }, [embeddingDraft.onlineProviderId, embeddingReloadTick])
 
   useEffect(() => {
     const providerId = embeddingDraft.localProviderId
@@ -595,7 +648,7 @@ export default function Models({
     return () => {
       active = false
     }
-  }, [embeddingDraft.localProviderId])
+  }, [embeddingDraft.localProviderId, embeddingReloadTick])
 
   useEffect(() => {
     if (cfg?.embedding?.status?.status !== 'rebuilding') return
@@ -1651,18 +1704,71 @@ export default function Models({
   const embeddingHint = embeddingStatusHint(embeddingStatus?.status)
 
   return (
-    <section className="page">
-      <header className="page-head">
-        <div>
-          <h1>模型</h1>
-          <p>对话模型和视觉模型各自可选联网/本地，均可不选；普通文字走对话链，视觉调用走视觉链，开关关闭时都走离线。</p>
-        </div>
+    <section className="page" ref={pageRef}>
+      <header className="page-head" ref={headerRef}>
+        <h1>模型</h1>
         <div className="head-actions">
-          <button className="btn" onClick={load}>
-            刷新
-          </button>
+          <div className="head-menu-anchor" ref={headMenuRef}>
+            <button
+              type="button"
+              className="chat-icon-btn"
+              aria-label="模型开关"
+              title="模型开关"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.6" />
+                <circle cx="12" cy="12" r="1.6" />
+                <circle cx="19" cy="12" r="1.6" />
+              </svg>
+            </button>
+            {menuOpen && menuPos && (
+              <div
+                className="chat-popover models-menu"
+                role="menu"
+                style={{ top: menuPos.top, right: menuPos.right, bottom: menuPos.bottom }}
+              >
+                <label className="chat-menu-row chat-menu-switch">
+                  <span className="chat-menu-label">允许调用模型</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={cfg?.modelEnabled === true}
+                    disabled={!cfg}
+                    onChange={(e) => void toggleModelEnabled(e.target.checked)}
+                  />
+                </label>
+                <label className="chat-menu-row chat-menu-switch">
+                  <span className="chat-menu-label">优先联网模型</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={cfg?.preferCloud === true}
+                    disabled={!cfg || cfg?.modelEnabled !== true}
+                    onChange={(e) => void togglePreferCloud(e.target.checked)}
+                  />
+                </label>
+                <label className="chat-menu-row chat-menu-switch">
+                  <span className="chat-menu-label">允许联网搜索</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={cfg?.webSearch?.enabled === true}
+                    disabled={!cfg}
+                    onChange={(e) => void toggleWebSearch(e.target.checked)}
+                  />
+                </label>
+                <div className="chat-menu-note">
+                  总开关关闭后聊天、任务和视觉都走离线；未选择 DeepSeek 供应商时联网搜索用 Bing 兜底。
+                </div>
+              </div>
+            )}
+          </div>
+          <RefreshButton onClick={refreshModels} />
         </div>
       </header>
+      <p className="page-desc">对话模型和视觉模型各可选联网/本地，均可留空；总开关关闭时走离线。</p>
 
       {error && <div className="error">{error}</div>}
       {cfg?.encryption === 'none' && (
@@ -1670,124 +1776,83 @@ export default function Models({
       )}
 
       <div className="panel model-route-panel">
-        <div className="model-route-row">
-          <label className="check model-route-check-row">
-            <input
-              type="checkbox"
-              checked={cfg?.modelEnabled === true}
-              disabled={!cfg}
-              onChange={(e) => toggleModelEnabled(e.target.checked)}
-            />
-            <span>允许调用模型</span>
-          </label>
-          <p className="muted model-route-desc">
-             所有模型任务的总开关；关闭后聊天、任务、摘要、碎碎念、修复和视觉调用都不调用模型，直接走离线。
-          </p>
-        </div>
-        <div className="model-route-row">
-          <label className="check model-route-check-row">
-            <input
-              type="checkbox"
-              checked={cfg?.preferCloud === true}
-              disabled={!cfg || cfg?.modelEnabled !== true}
-              onChange={(e) => togglePreferCloud(e.target.checked)}
-            />
-            <span>优先联网模型</span>
-          </label>
-          <p className="muted model-route-desc">
-            {cfg?.modelEnabled !== true
-              ? '模型总开关关闭：先打开上面的“允许调用模型”。'
-              : cfg?.preferCloud === true
-                ? '对话和视觉各自按“联网 → 本地 → 离线”调用；联网失败自动回退各自本地。'
-            : '只使用各自选中的本地模型；本地未选则离线。'}
-          </p>
-        </div>
-        <div className="model-route-row">
-          <label className="check model-route-check-row">
-            <input
-              type="checkbox"
-              checked={cfg?.webSearch?.enabled === true}
-              disabled={!cfg}
-              onChange={(e) => void toggleWebSearch(e.target.checked)}
-            />
-            <span>允许联网搜索</span>
-          </label>
-          <p className="muted model-route-desc">
-            web_search 走 DeepSeek Search API，web_fetch 走 DeepSeek Fetch API，共用下面选择的供应商和 API Key；未选择供应商时分别使用 Bing 和普通网页抓取，调用失败也会回退。关闭后聊天和任务都不再提供这两个工具。
-          </p>
-        </div>
         <div className="model-route-group">
-          <div className="model-route-group-title">对话模型</div>
-          <div className="model-route-selects">
-            <label className="param">
-              <span>联网</span>
-              <ClearableSelect
-                value={cfg?.routing?.online || ''}
-                options={modelOptions}
-                disabled={!cfg}
-                onChange={(value) => void changeRouting('online', value)}
-              />
-            </label>
-            <label className="param">
-              <span>本地</span>
-              <ClearableSelect
-                value={cfg?.routing?.local || ''}
-                options={modelOptions}
-                disabled={!cfg}
-                onChange={(value) => void changeRouting('local', value)}
-              />
-            </label>
+          <div className="model-route-line">
+            <div className="model-route-group-title">对话模型</div>
+            <div className="model-route-selects">
+              <label className="param">
+                <span>联网</span>
+                <ClearableSelect
+                  value={cfg?.routing?.online || ''}
+                  options={modelOptions}
+                  disabled={!cfg}
+                  onChange={(value) => void changeRouting('online', value)}
+                />
+              </label>
+              <label className="param">
+                <span>本地</span>
+                <ClearableSelect
+                  value={cfg?.routing?.local || ''}
+                  options={modelOptions}
+                  disabled={!cfg}
+                  onChange={(value) => void changeRouting('local', value)}
+                />
+              </label>
+            </div>
           </div>
         </div>
         <div className="model-route-group">
-          <div className="model-route-group-title">视觉模型</div>
-          <div className="model-route-selects">
-            <label className="param">
-              <span>联网</span>
-              <ClearableSelect
-                value={cfg?.routing?.visionOnline || ''}
-                options={visionModelOptions}
-                disabled={!cfg}
-                onChange={(value) => void changeRouting('visionOnline', value)}
-              />
-            </label>
-            <label className="param">
-              <span>本地</span>
-              <ClearableSelect
-                value={cfg?.routing?.visionLocal || ''}
-                options={visionModelOptions}
-                disabled={!cfg}
-                onChange={(value) => void changeRouting('visionLocal', value)}
-              />
-            </label>
+          <div className="model-route-line">
+            <div className="model-route-group-title">视觉模型</div>
+            <div className="model-route-selects">
+              <label className="param">
+                <span>联网</span>
+                <ClearableSelect
+                  value={cfg?.routing?.visionOnline || ''}
+                  options={visionModelOptions}
+                  disabled={!cfg}
+                  onChange={(value) => void changeRouting('visionOnline', value)}
+                />
+              </label>
+              <label className="param">
+                <span>本地</span>
+                <ClearableSelect
+                  value={cfg?.routing?.visionLocal || ''}
+                  options={visionModelOptions}
+                  disabled={!cfg}
+                  onChange={(value) => void changeRouting('visionLocal', value)}
+                />
+              </label>
+            </div>
           </div>
         </div>
         <div className="model-route-group">
-          <div className="model-route-group-title">联网搜索</div>
-          <div className="model-route-selects">
-            <label className="param">
-              <span>DS</span>
-              <ClearableSelect
-                value={cfg?.webSearch?.providerId || ''}
-                options={(cfg?.webSearch?.providers || []).map((provider) => ({
-                  value: provider.id,
-                  label: `${provider.name}${provider.keyTail ? `（…${provider.keyTail}）` : ''}`
-                }))}
-                disabled={!cfg}
-                placeholder="请选择"
-                clearTitle="清空选中的 DeepSeek 供应商"
-                onChange={(value) => void changeWebSearchProvider(value)}
-              />
-            </label>
+          <div className="model-route-line">
+            <div className="model-route-group-title">联网搜索</div>
+            <div className="model-route-selects model-route-selects-single">
+              <label className="param">
+                <span>DS</span>
+                <ClearableSelect
+                  value={cfg?.webSearch?.providerId || ''}
+                  options={(cfg?.webSearch?.providers || []).map((provider) => ({
+                    value: provider.id,
+                    label: `${provider.name}${provider.keyTail ? `（…${provider.keyTail}）` : ''}`
+                  }))}
+                  disabled={!cfg}
+                  placeholder="请选择"
+                  clearTitle="清空选中的 DeepSeek 供应商"
+                  onChange={(value) => void changeWebSearchProvider(value)}
+                />
+              </label>
+            </div>
           </div>
           {!cfg?.webSearch?.providers?.length && (
             <p className="muted">
-              还没有可用的 DeepSeek 供应商，当前会使用 Bing 兜底；需要 DeepSeek 请先在下方添加并配置 API Key。
+              还没有 DeepSeek 供应商，先用 Bing 兜底；可在下方添加。
             </p>
           )}
           <p className="muted">
-            未选择 DeepSeek 供应商时使用 Bing 兜底。累计调用：web_search{' '}
-            {cfg?.webSearch?.usage?.webSearch ?? 0} 次 · web_fetch{' '}
+            未选 DeepSeek 时用 Bing 兜底 · web_search {cfg?.webSearch?.usage?.webSearch ?? 0} 次 · web_fetch{' '}
             {cfg?.webSearch?.usage?.webFetch ?? 0} 次
           </p>
         </div>
@@ -1813,8 +1878,9 @@ export default function Models({
           </div>
         </div>
         <div className="model-route-group">
-          <div className="model-route-group-title">联网嵌入</div>
-          <div className="model-route-selects">
+          <div className="model-route-line">
+            <div className="model-route-group-title">联网嵌入</div>
+            <div className="model-route-selects">
             <label className="param">
               <span>供应商</span>
               <ClearableSelect
@@ -1849,6 +1915,7 @@ export default function Models({
                 onDelete={deleteEmbeddingModel}
               />
             </label>
+            </div>
           </div>
           {embeddingOnlineModelsError && (
             <div className="error">{embeddingOnlineModelsError}</div>
@@ -1856,8 +1923,9 @@ export default function Models({
           {cfg?.embedding?.online?.error && <div className="error">{cfg.embedding.online.error}</div>}
         </div>
         <div className="model-route-group">
-          <div className="model-route-group-title">本地嵌入</div>
-          <div className="model-route-selects">
+          <div className="model-route-line">
+            <div className="model-route-group-title">本地嵌入</div>
+            <div className="model-route-selects">
             <label className="param">
               <span>供应商</span>
               <ClearableSelect
@@ -1892,6 +1960,7 @@ export default function Models({
                 onDelete={deleteEmbeddingModel}
                 />
               </label>
+            </div>
           </div>
           {embeddingLocalModelsError && (
             <div className="error">{embeddingLocalModelsError}</div>

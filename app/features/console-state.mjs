@@ -21,6 +21,7 @@ export function initConsoleState(hooks = {}) {
     getPreferCloud = () => false,
     getModelEnabled = () => false,
     getRecording = () => null,
+    getPersonaName = () => '',
     getSleepLabel = () => '清醒',
     isSleeping = () => false,
     writeConfig = () => {},
@@ -63,7 +64,8 @@ export function initConsoleState(hooks = {}) {
       recording: getRecording(),
       permission: getPermissionState(),
       version: app.getVersion(),
-      dataDir: DATA_DIR
+      dataDir: DATA_DIR,
+      personaName: getPersonaName()
     }
   }
 

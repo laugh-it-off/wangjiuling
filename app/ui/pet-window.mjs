@@ -104,6 +104,8 @@ export function initPetWindow(hooks = {}) {
         }, 1000)
       }
     })
+    win.webContents.on('unresponsive', () => log('pet webContents unresponsive'))
+    win.webContents.on('responsive', () => log('pet webContents responsive'))
     win.webContents.on('did-fail-load', (_e, code, desc) => log(`load fail ${code} ${desc}`))
     win.webContents.on('console-message', (_e, level, message) => log(`[renderer:${level}] ${message}`))
     win.webContents.on('did-finish-load', () => {

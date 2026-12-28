@@ -47,6 +47,23 @@ const VOICE_FILES = [
   }
 ]
 
+const ASR_FILES = [
+  {
+    urls: [
+      'https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx',
+      'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx'
+    ],
+    path: 'hands/asr-models/sensevoice-small-int8/model.int8.onnx'
+  },
+  {
+    urls: [
+      'https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt',
+      'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt'
+    ],
+    path: 'hands/asr-models/sensevoice-small-int8/tokens.txt'
+  }
+]
+
 const PIPER_RELEASE = {
   name: 'Piper 2023.11.14-2 Windows x64',
   archiveName: 'piper_windows_amd64.zip',
@@ -272,6 +289,9 @@ export async function setupModels({ timeoutMs = 15 * 60 * 1000 } = {}) {
   for (const file of VOICE_FILES) {
     downloaded += await ensureModelFile(file, manifest, timeoutMs, failures)
   }
+  for (const file of ASR_FILES) {
+    downloaded += await ensureModelFile(file, manifest, timeoutMs, failures)
+  }
   if (failures.length > 0) console.error(`[models] 未完成：${failures.length} 项失败`)
   else console.log(downloaded > 0 ? `[models] 可选模型已就绪（下载/解压 ${downloaded} 项）` : '[models] 可选模型已完整')
   return { ok: failures.length === 0, downloaded, failures }
@@ -280,7 +300,7 @@ export async function setupModels({ timeoutMs = 15 * 60 * 1000 } = {}) {
 export async function checkModels() {
   const manifest = readManifest()
   const missing = []
-  for (const file of [...OCR_FILES, ...VOICE_FILES]) {
+  for (const file of [...OCR_FILES, ...VOICE_FILES, ...ASR_FILES]) {
     const expected = expectedFile(manifest, file.path)
     if (!(await fileMatches(path.join(root, file.path), expected))) missing.push(file.path)
   }
@@ -291,7 +311,7 @@ export async function checkModels() {
 async function main() {
   if (process.argv.includes('--help')) {
     console.log('用法：npm run setup:models [-- --check]')
-    console.log('下载并校验可选本地 OCR/Piper 模型到 hands/ocr-models 和 hands/piper。')
+    console.log('下载并校验可选本地 OCR/Piper/ASR 模型到 hands/ocr-models、hands/piper 和 hands/asr-models。')
     return
   }
   if (process.argv.includes('--check')) {

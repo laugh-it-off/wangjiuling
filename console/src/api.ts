@@ -50,6 +50,7 @@ export interface PetState {
   actionFrequency: number
   ttsEnabled: boolean
   ttsMuted: boolean
+  ttsBusy?: boolean
   ttsRate: number
   ttsVolume: number
   ttsVoice: string
@@ -59,6 +60,7 @@ export interface PetState {
   permission?: PermissionState
   version: string
   dataDir: string
+  personaName?: string
   preferCloud: boolean
   modelEnabled: boolean
   recording?: RecordingState
@@ -112,6 +114,38 @@ export interface ModelIntegrityStatus {
   expected: number
   ok: number
   files: ModelIntegrityFile[]
+}
+
+export type VoiceInputPhase = 'idle' | 'recording' | 'transcribing'
+
+export interface VoiceInputState {
+  state: VoiceInputPhase
+  ttsPlaying: boolean
+  modelReady: boolean
+  error?: string
+}
+
+export interface VoiceAudioMeta {
+  id: string
+  mime: string
+  durationMs: number
+}
+
+export interface VoiceStartResult {
+  ok: boolean
+  error?: string
+  code?: string
+}
+
+export interface VoiceStartOptions {
+  partial?: boolean
+}
+
+export interface VoiceEndResult {
+  ok: boolean
+  text?: string
+  error?: string
+  canceled?: boolean
 }
 
 export interface PreviousRunInfo {
@@ -595,6 +629,7 @@ export interface ChatDebug {
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  audio?: VoiceAudioMeta
 }
 
 export interface TaskPlanStep {
@@ -661,11 +696,27 @@ export interface ChatHistoryItem {
   id: number
   role: 'user' | 'assistant'
   content: string
+  source?: string
+  audio?: VoiceAudioMeta | null
   createdAt: number
   sticker?: HistorySticker | null
   debug?: ChatDebug
   knowledgeRefs?: ChatKnowledgeRef[]
   webRefs?: ChatWebRef[]
+}
+
+export interface ChatHistoryQuery {
+  limit?: number
+  beforeId?: number
+  query?: string
+}
+
+export interface ChatHistoryResult {
+  ok: boolean
+  items?: ChatHistoryItem[]
+  pending?: boolean
+  hasMore?: boolean
+  error?: string
 }
 
 export type ChatLiveMessage =
@@ -728,10 +779,19 @@ export interface ConsoleApi {
   chatAnswer: (text: string) => Promise<ModelChatResult>
   taskSend: (text: string) => Promise<TaskResult>
   taskStop: () => Promise<{ ok: boolean; error?: string }>
+  voiceStart: (options?: VoiceStartOptions) => Promise<VoiceStartResult>
+  voiceChunk: (base64: string) => void
+  voiceEnd: () => Promise<VoiceEndResult>
+  voiceCancel: () => Promise<{ ok: boolean; error?: string }>
+  saveVoiceMessage: (audioBase64: string) => Promise<{ ok: boolean; audio?: VoiceAudioMeta; error?: string }>
+  getVoiceMessage: (id: string) => Promise<{ ok: boolean; mime?: string; data?: string; error?: string }>
+  getVoiceState: () => Promise<VoiceInputState>
+  onVoiceState: (cb: (state: VoiceInputState) => void) => () => void
+  onVoicePartial: (cb: (text: string) => void) => () => void
   getTaskQueue: () => Promise<TaskQueueState>
   cancelQueuedTask: (id: string) => Promise<{ ok: boolean; id?: string; error?: string }>
   taskConfirm: (id: string, decision: string) => Promise<{ ok: boolean; error?: string }>
-  getChatHistory: (limit?: number) => Promise<{ ok: boolean; items?: ChatHistoryItem[]; pending?: boolean; error?: string }>
+  getChatHistory: (options?: number | ChatHistoryQuery) => Promise<ChatHistoryResult>
   kbFolders: () => Promise<{ ok: boolean; folders?: KbFolder[]; error?: string }>
   kbFolderCreate: (payload: { name: string; parentId?: string | null; aliases?: string[] }) =>
     Promise<{ ok: boolean; folder?: KbFolder; error?: string }>
@@ -943,6 +1003,15 @@ const mock: ConsoleApi = {
   chatAnswer: async () => ({ ok: false, error: 'mock' }),
   taskSend: async () => ({ ok: false, error: 'mock' }),
   taskStop: async () => ({ ok: false, error: 'mock' }),
+  voiceStart: async () => ({ ok: false, error: 'mock' }),
+  voiceChunk: () => {},
+  voiceEnd: async () => ({ ok: false, error: 'mock' }),
+  voiceCancel: async () => ({ ok: true }),
+  saveVoiceMessage: async () => ({ ok: false, error: 'mock' }),
+  getVoiceMessage: async () => ({ ok: false, error: 'mock' }),
+  getVoiceState: async () => ({ state: 'idle' as const, ttsPlaying: false, modelReady: false }),
+  onVoiceState: () => () => {},
+  onVoicePartial: () => () => {},
   getTaskQueue: async () => ({ ok: true, running: null, queued: [] }),
   cancelQueuedTask: async () => ({ ok: false, error: 'mock' }),
   taskConfirm: async () => ({ ok: false, error: 'mock' }),

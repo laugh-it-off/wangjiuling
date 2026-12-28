@@ -94,9 +94,9 @@ const { apiMock, config } = vi.hoisted(() => {
   }
 })
 
-vi.mock('../api', () => ({ api: apiMock }))
+vi.mock('../../../console/src/api', () => ({ api: apiMock }))
 
-import Models from './Models'
+import Models from '../../../console/src/pages/Models'
 
 afterEach(() => {
   cleanup()
@@ -110,8 +110,11 @@ describe('Models page web search panel', () => {
     expect(await screen.findByText('联网搜索')).toBeTruthy()
     expect(screen.getByText(/web_search 4 次/)).toBeTruthy()
     expect(screen.getByText(/web_fetch 2 次/)).toBeTruthy()
-    expect(screen.getByText(/web_search 走 DeepSeek Search API/)).toBeTruthy()
-    expect(screen.getByText(/未选择 DeepSeek 供应商时使用 Bing 兜底。/)).toBeTruthy()
+    expect(screen.getByText(/未选 DeepSeek 时用 Bing 兜底/)).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: '允许调用模型' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型开关' }))
+    expect(screen.getByRole('switch', { name: '允许调用模型' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: '优先联网模型' })).toBeTruthy()
     const provider = screen.getByLabelText('DS') as HTMLSelectElement
     expect(provider.value).toBe('')
     expect(provider.selectedOptions[0]?.textContent).toContain('请选择')
@@ -119,8 +122,12 @@ describe('Models page web search panel', () => {
     fireEvent.change(provider, { target: { value: 'deepseek' } })
     await waitFor(() => expect(apiMock.setWebSearchProvider).toHaveBeenCalledWith('deepseek'))
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '允许联网搜索' }))
+    const webSearchSwitch = screen.getByRole('switch', { name: '允许联网搜索' })
+    fireEvent.click(webSearchSwitch)
     await waitFor(() => expect(apiMock.setWebSearchEnabled).toHaveBeenCalledWith(false))
+    expect(screen.getByRole('switch', { name: '允许联网搜索' })).toBeTruthy()
+    fireEvent.mouseDown(document.body)
+    await waitFor(() => expect(screen.queryByRole('switch', { name: '允许联网搜索' })).toBeNull())
   })
 
   it('saves the optional knowledge embedding slots', async () => {
@@ -306,5 +313,35 @@ describe('Models page web search panel', () => {
     expect(hint.className).toContain('bad')
     expect(hint.getAttribute('title')).toBe('HTTP 404: Model not exist')
     expect(screen.queryByText(/嵌入失败：HTTP 404/)).toBeNull()
+  })
+
+  it('reloads knowledge embedding model lists from the top refresh button', async () => {
+    render(createElement(Models, { preferCloud: true, modelEnabled: true }))
+    await screen.findByText('知识库嵌入')
+    fireEvent.change(screen.getByLabelText('联网嵌入供应商'), { target: { value: 'deepseek' } })
+    fireEvent.change(screen.getByLabelText('本地嵌入供应商'), { target: { value: 'ollama' } })
+    await waitFor(() => {
+      expect(apiMock.listEmbeddingModels).toHaveBeenCalledWith({
+        source: 'online',
+        providerId: 'deepseek'
+      })
+      expect(apiMock.listEmbeddingModels).toHaveBeenCalledWith({
+        source: 'local',
+        providerId: 'ollama'
+      })
+    })
+
+    apiMock.listEmbeddingModels.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
+    await waitFor(() => {
+      expect(apiMock.listEmbeddingModels).toHaveBeenCalledWith({
+        source: 'online',
+        providerId: 'deepseek'
+      })
+      expect(apiMock.listEmbeddingModels).toHaveBeenCalledWith({
+        source: 'local',
+        providerId: 'ollama'
+      })
+    })
   })
 })

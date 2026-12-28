@@ -16,6 +16,7 @@
   "main": "app/boot.mjs",
   "scripts": {
     "dev": "electron --no-sandbox .",
+    "dev:nogpu": "electron --no-sandbox --disable-gpu .",
     "predev": "node scripts/prepare-dev.mjs",
     "build": "tsc -p tsconfig.json",
     "test": "vitest run --config vitest.config.mjs",
@@ -54,6 +55,7 @@
     "rapidocr-node": "0.3.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "sherpa-onnx-node": "^2.0.4",
     "turndown": "^7.2.5",
     "yaml": "^2.9.1"
   }

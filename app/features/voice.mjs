@@ -233,7 +233,12 @@ export async function edgeSpeak(text) {
       await new Promise((resolve) => setTimeout(resolve, 350))
     }
   }
-  if (seq === edgeTtsSeq) hooks.log('edge tts failed after retries: no fallback')
+  if (seq === edgeTtsSeq) {
+    hooks.log('edge tts failed after retries: no fallback')
+    try {
+      hooks.onTtsUnavailable?.()
+    } catch {}
+  }
 }
 
 export function stopVoiceEngine() {

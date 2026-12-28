@@ -6,9 +6,9 @@
 
 当前版本为 0.1.0 早期开发版，已开源并发布预发布版：[GitHub 仓库](https://github.com/laugh-it-off/wangjiuling) · [Release v0.1.0](https://github.com/laugh-it-off/wangjiuling/releases/tag/v0.1.0)。
 
-- 已完成 P0–P4.5、阶段 1、2A/2B、3A/3B、4A 视觉模式与收尾、基础 Windows 打包，以及 GitHub 开源发布。
-- 已具备桌面宠物、本地控制台、受控聊天/任务 Agent、权限确认、记忆/人设/知识库、本地 OCR、语音朗读、视觉模式、受控电脑操作和运行记录等能力。
-- 下一阶段：P5 半双工语音。
+- 已完成 P0–P4.5、阶段 1、2A/2B、3A/3B、4A 视觉模式与收尾、基础 Windows 打包、GitHub 开源发布，以及 P5 半双工语音。
+- 已具备桌面宠物、本地控制台、受控聊天/任务 Agent、权限确认、记忆/人设/知识库、本地 OCR、语音朗读、本地语音输入与准实时转写、语音消息、视觉模式、受控电脑操作和运行记录等能力。
+- 下一阶段：长任务首版。
 
 ## 环境
 
@@ -24,11 +24,11 @@ npm install
 npm run dev
 ```
 
-`npm run dev` 会检查并按需下载本地 OCR/Piper 模型，再构建后端、控制台和 `hands/` helper，最后启动 Electron。模型下载失败不阻止启动，只影响本地 OCR 和离线 Piper；也可以提前执行 `npm run setup:models`，或设置 `WANGJIULING_SKIP_MODELS=1` 跳过自动下载。首次运行会生成被忽略的 `data/`。
+`npm run dev` 会检查并按需下载本地 OCR/Piper 模型，再构建后端、控制台和 `hands/` helper，最后启动 Electron。模型下载失败不阻止启动，只影响本地 OCR、离线 Piper 和语音输入；也可以提前执行 `npm run setup:models`，或设置 `WANGJIULING_SKIP_MODELS=1` 跳过自动下载。首次运行会生成被忽略的 `data/`。
 
 打包：`npm run pack:win`。产物在 `release/`，只保留安装版 exe、便携版目录和便携版 zip；首次打包前先运行一次 `npm run dev`。`skins/INTP/` 下 `webm/` 为运行时动画，`reference/` 为参考素材；安装包和便携版只包含 `skin.json` 与 `webm/`。
 
-验证：先 `npm run build`，再运行 `npm test` 和 `npm run console:test`；缺少可选模型时少数测试会跳过。
+验证：先 `npm run build`，再运行 `npm test` 和 `npm run console:test`；缺少可选模型时少数测试会跳过。测试文件统一放在 `tests/`（控制台测试在 `tests/console/`），安装包不包含测试。
 
 ## 文档
 
@@ -38,7 +38,7 @@ npm run dev
 
 - 运行数据、聊天记录、记忆、日志、模型配置和密钥；
 - `node_modules/`、Node/Electron 运行时、构建产物、安装包和便携版；
-- 本地 OCR/Piper 模型和可执行文件（可由 `npm run setup:models` 获取）；
+- 本地 OCR/Piper/SenseVoice 模型和可执行文件（可由 `npm run setup:models` 获取）；
 - 王久灵形象设计使用的源视频；
 - 内部工作区文档和记忆。
 

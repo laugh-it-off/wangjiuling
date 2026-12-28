@@ -1712,11 +1712,9 @@ export default function Knowledge({ active }: Props) {
 
   return (
     <div className="page kbf-page" onClick={handleBlankClick}>
-      {fileOpen && renderFilePage()}
       {!fileOpen && (
-        <div className="panel kbf-panel">
-        <div className="kbf-head">
-          <h2>知识库</h2>
+        <header className="page-head">
+          <h1>知识库</h1>
           <div className="kbf-new-wrap">
             <button
               className="btn kbf-new-btn"
@@ -1759,7 +1757,11 @@ export default function Knowledge({ active }: Props) {
               </>
             )}
           </div>
-        </div>
+        </header>
+      )}
+      {fileOpen && renderFilePage()}
+      {!fileOpen && (
+        <div className="panel kbf-panel">
         <div className="kbf-search-row">
           <div className="kbf-search">
             <SearchGlyph />

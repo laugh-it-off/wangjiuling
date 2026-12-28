@@ -3,6 +3,11 @@ import { GLTFLoader } from './assets/jsm/loaders/GLTFLoader.js'
 
 const stage = document.getElementById('stage')
 const fatalEl = document.getElementById('fatal')
+const micDot = document.getElementById('mic-dot')
+
+function setMicIndicator(on) {
+  if (micDot) micDot.style.display = on ? 'block' : 'none'
+}
 
 // 形象包参数由主进程通过查询串传入：?skin=名字&model=../skins/名字/model.glb&fov=32&margin=1.2
 const params = new URLSearchParams(location.search)
@@ -155,6 +160,21 @@ let currentSemantic = ''
 let onSemantic3d = null
 let faceHook = null // 3D：设置模型朝向（度）
 let faceOffset = 0 // 新模型朝向基准不同时，在 skin.json 里用 facing.offset 修正
+
+// 诊断：页面启动后前 10 分钟记录合成器/渲染帧间隔，超过 300ms 记一笔
+;(() => {
+  let last = performance.now()
+  const started = last
+  function tick(now) {
+    const gap = now - last
+    if (gap > 300 && gap < 30000 && document.visibilityState === 'visible') {
+      console.log(`frame gap: ${Math.round(gap)}ms sem=${currentSemantic || '-'}`)
+    }
+    last = now
+    if (now - started < 10 * 60 * 1000) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+})()
 
 function setSkinAnims(json) {
   try {
@@ -382,6 +402,9 @@ function playSpriteSeg(media, seg, token, forceLoop = false) {
     media.addEventListener('ended', onEnded)
     media.addEventListener('error', onError)
     media.src = animFile(seg.file)
+    try {
+      console.log(`sprite seg: ${seg.file} sem=${currentSemantic} loop=${loop}`)
+    } catch {}
     const startAt = Number(seg.startAt)
     if (Number.isFinite(startAt) && startAt > 0) {
       media.addEventListener(
@@ -416,6 +439,10 @@ function playSpriteSeg(media, seg, token, forceLoop = false) {
 
 function handlePetCommand(cmd) {
   if (!cmd || typeof cmd !== 'object') return
+  if (cmd.op === 'micState') {
+    setMicIndicator(!!cmd.on)
+    return
+  }
   if (cmd.op === 'playTtsFile' && cmd.file) {
     playTtsFile(String(cmd.file), Number(cmd.volume))
     return
@@ -549,6 +576,17 @@ function startSprite() {
   playerMode = 'sprite'
   spriteLayoutFor = applySemanticLayout
   spriteMediaEl = media
+  if (SPRITE_KIND === 'video') {
+    // 待机视频正常循环时每个周期都会触发 waiting/canplay/playing，逐个事件打日志会在空闲时刷屏；
+    // 这里只保留真正的媒体错误，循环/缓冲过程不再打印。
+    media.addEventListener('error', () => {
+      try {
+        console.log(
+          `sprite media error: sem=${currentSemantic || '-'} ready=${media.readyState} t=${Number(media.currentTime || 0).toFixed(2)}`
+        )
+      } catch {}
+    })
+  }
   window.pet.onAnimations(setSkinAnims)
 window.pet.onFacing((deg) => {
   faceOffset = Number(deg) || 0

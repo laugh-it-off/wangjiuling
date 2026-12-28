@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import ChatSources, { chatSourceSummary } from './ChatSources'
+import ChatSources, { chatSourceSummary } from '../../../console/src/components/ChatSources'
 
 const knowledgeRefs = [
   {

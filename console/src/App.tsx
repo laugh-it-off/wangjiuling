@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, consoleApiMissing, type PetState } from './api'
 import Home from './pages/Home'
 import Chat from './pages/Chat'
@@ -32,6 +32,12 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(initialTab)
   const [state, setState] = useState<PetState | null>(null)
   const [error, setError] = useState('')
+  const mainRef = useRef<HTMLElement | null>(null)
+
+  useLayoutEffect(() => {
+    // 切换菜单时主滚动区回到顶部，避免下一个菜单沿用上一个菜单的滚动位置。
+    if (mainRef.current) mainRef.current.scrollTop = 0
+  }, [tab])
 
   async function refresh() {
     try {
@@ -163,6 +169,7 @@ export default function App() {
         </aside>
 
         <main
+          ref={mainRef}
           className={
             tab === 'knowledge' ? 'main main-fill' : tab === 'home' || tab === 'runs' ? 'main main-fit' : 'main'
           }
@@ -170,7 +177,11 @@ export default function App() {
           {error && <div className="error">读取失败：{error}</div>}
           {tab === 'home' && <Home state={state} onRefresh={refresh} />}
           <div className="chat-tab" hidden={tab !== 'chat'}>
-            <Chat chatSpeakReply={state?.chatSpeakReply} active={tab === 'chat'} />
+            <Chat
+              chatSpeakReply={state?.chatSpeakReply}
+              active={tab === 'chat'}
+              personaName={state?.personaName}
+            />
           </div>
           {tab === 'runs' && <Runs />}
           <div className="knowledge-tab" hidden={tab !== 'knowledge'}>

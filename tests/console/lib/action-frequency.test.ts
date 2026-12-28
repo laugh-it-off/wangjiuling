@@ -4,7 +4,7 @@ import {
   DEFAULT_ACTION_FREQUENCY,
   actionFrequencyPercent,
   snapActionFrequency
-} from './action-frequency'
+} from '../../../console/src/lib/action-frequency'
 
 describe('console action frequency gears', () => {
   it('shows the same frequency levels as the backend', () => {

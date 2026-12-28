@@ -1,7 +1,17 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-27T12:02:22.098Z",
+  "generatedAt": "2026-12-28T12:55:05.442Z",
   "files": [
+    {
+      "path": "hands/asr-models/sensevoice-small-int8/model.int8.onnx",
+      "size": 239233841,
+      "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+    },
+    {
+      "path": "hands/asr-models/sensevoice-small-int8/tokens.txt",
+      "size": 315894,
+      "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+    },
     {
       "path": "hands/ocr-models/ppocrv6-tiny/PP-OCRv6_det_tiny.onnx",
       "size": 1829618,

@@ -208,4 +208,61 @@ describe('memory store integration', () => {
       expect.objectContaining({ title: '示例', url: 'https://example.com' })
     ])
   })
+
+  it('tracks chat message source and counts unanswered proactive messages', () => {
+    const userId = store.addChatMessage('source-test', 'user', '真实用户消息')
+    expect(userId).toBeGreaterThan(0)
+    expect(store.countUnansweredProactiveMessages()).toBe(0)
+
+    store.addChatMessage('source-test', 'assistant', '主动1', null, null, 'monologue')
+    store.addChatMessage('source-test', 'assistant', '主动2', null, null, 'monologue')
+    store.addChatMessage('source-test', 'assistant', '普通回复', null, null, 'chat')
+    expect(store.countUnansweredProactiveMessages()).toBe(2)
+
+    const items = store.recentChatMessages(10)
+    expect(items.find((item: any) => item.content === '主动2')?.source).toBe('monologue')
+
+    store.addChatMessage('source-test', 'user', '（戳了戳你）', null, null, 'interaction')
+    expect(store.countUnansweredProactiveMessages()).toBe(0)
+  })
+
+  it('persists local voice message metadata with a chat message', () => {
+    const audio = {
+      id: '11111111-1111-4111-8111-111111111111',
+      mime: 'audio/wav',
+      durationMs: 1800
+    }
+    const id = store.addChatMessage('voice-test', 'user', '语音转写内容', null, null, 'chat', audio)
+    expect(id).toBeGreaterThan(0)
+    const item = store.recentChatMessages(10).find((row: any) => row.id === id)
+    expect(item?.audio).toEqual(audio)
+    expect(item?.source).toBe('chat')
+  })
+
+  it('pages chat history newest first and searches across all local history', () => {
+    const first = store.addChatMessage('page-test', 'user', '分页记录-甲-唯一')
+    const second = store.addChatMessage('page-test', 'assistant', '分页记录-乙-唯一')
+    const third = store.addChatMessage('page-test', 'user', '分页记录-丙-唯一')
+    expect(first).toBeGreaterThan(0)
+
+    const page1 = store.chatHistoryPage({ limit: 2 })
+    expect(page1.items.map((item: any) => item.content)).toEqual([
+      '分页记录-丙-唯一',
+      '分页记录-乙-唯一'
+    ])
+    expect(page1.hasMore).toBe(true)
+
+    const page2 = store.chatHistoryPage({ limit: 2, beforeId: second! })
+    expect(page2.items.some((item: any) => item.id === first)).toBe(true)
+    expect(page2.items.some((item: any) => item.id === third)).toBe(false)
+
+    const found = store.chatHistoryPage({ query: '分页记录-甲-唯一', limit: 10 })
+    expect(found.items.map((item: any) => item.id)).toEqual([first])
+    expect(found.hasMore).toBe(false)
+
+    store.addChatMessage('like-test', 'user', '进度 100% 完成')
+    store.addChatMessage('like-test', 'user', '进度 1000 完成')
+    const percent = store.chatHistoryPage({ query: '100%', limit: 10 })
+    expect(percent.items.map((item: any) => item.content)).toEqual(['进度 100% 完成'])
+  })
 })

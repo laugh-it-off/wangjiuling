@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mock = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   listeners: new Map<string, (...args: any[]) => any>(),
-  mood: { energy: 80, mood: 80, bond: 100 }
+  mood: { energy: 80, mood: 80, bond: 100 },
+  unanswered: 0,
+  recent: [] as any[]
 }))
 
 vi.mock('electron', () => ({
@@ -18,7 +20,9 @@ vi.mock('../app/stores/schedule.mjs', () => ({ currentNightClock: () => false })
 vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '' }))
 vi.mock('../app/stores/memory-store.mjs', () => ({
   buildMemoryContext: () => '',
-  latestDailySummary: () => null
+  latestDailySummary: () => null,
+  recentChatMessages: () => mock.recent,
+  countUnansweredProactiveMessages: () => mock.unanswered
 }))
 vi.mock('../app/core/time-context.mjs', () => ({ timeContextLine: () => '' }))
 vi.mock('../app/core/prompt-store.mjs', () => ({ getPrompts: () => ({ monologue: '' }) }))
@@ -27,7 +31,7 @@ vi.mock('../app/core/prompt-defaults.mjs', () => ({
   DEFAULT_MONOLOGUE_PROMPT: ''
 }))
 
-async function setup(hasMutter = true) {
+async function setup(hasMutter = true, recordChatEntry = vi.fn()) {
   const { initMonologue } = await import('../app/features/monologue.mjs')
   const petPlay = vi.fn()
   const bubbleCtl = { showBubble: vi.fn() }
@@ -41,9 +45,10 @@ async function setup(hasMutter = true) {
     petPlay,
     hasAnim,
     getInteractionModelEnabled: () => true,
+    recordChatEntry,
     consoleCtl: { broadcastConsoleState: () => {} }
   })
-  return { ctl, petPlay, bubbleCtl, behavior, hasAnim }
+  return { ctl, petPlay, bubbleCtl, behavior, hasAnim, recordChatEntry }
 }
 
 describe('monologue mutter action', () => {
@@ -54,6 +59,8 @@ describe('monologue mutter action', () => {
     mock.mood.energy = 80
     mock.mood.mood = 80
     mock.mood.bond = 100
+    mock.unanswered = 0
+    mock.recent = []
   })
 
   afterEach(() => {
@@ -84,16 +91,50 @@ describe('monologue mutter action', () => {
     expect(petPlay).not.toHaveBeenCalled()
   })
 
-  it('plays emote.mutter when automatic chatter fires', async () => {
+  it('plays emote.mutter and saves to chat when automatic chatter fires', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-26T00:00:00Z'))
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    const { ctl, petPlay, bubbleCtl } = await setup()
+    const { ctl, petPlay, bubbleCtl, recordChatEntry } = await setup()
 
     ctl.scheduleChatter()
-    await vi.advanceTimersByTimeAsync(4 * 60 * 1000)
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
 
     expect(bubbleCtl.showBubble).toHaveBeenCalled()
     expect(petPlay).toHaveBeenCalledWith('emote.mutter', { silentBubble: true })
+    expect(recordChatEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'assistant', source: 'monologue' })
+    )
+  })
+
+  it('stops proactive chatter after three unanswered messages until the user responds', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-26T00:00:00Z'))
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    mock.unanswered = 3
+    const { ctl, bubbleCtl } = await setup()
+
+    ctl.scheduleChatter()
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+    expect(bubbleCtl.showBubble).not.toHaveBeenCalled()
+
+    mock.unanswered = 0
+    ctl.noteUserEngagement()
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(bubbleCtl.showBubble).toHaveBeenCalled()
+  })
+
+  it('uses a check-in line on the third unanswered proactive message', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-26T00:00:00Z'))
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    mock.unanswered = 2
+    const { ctl, bubbleCtl } = await setup()
+
+    ctl.scheduleChatter()
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+    const text = bubbleCtl.showBubble.mock.calls[0]?.[0]
+    expect(['在吗…', '怎么一直不说话', '还在忙吗', '半天没动静了']).toContain(text)
   })
 })

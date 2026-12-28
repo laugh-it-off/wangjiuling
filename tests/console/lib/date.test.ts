@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMonthCells, normalizeInput, parseDate, toDateStr } from './date'
+import { buildMonthCells, normalizeInput, parseDate, toDateStr } from '../../../console/src/lib/date'
 
 describe('date helpers', () => {
   it('formats and parses local dates', () => {

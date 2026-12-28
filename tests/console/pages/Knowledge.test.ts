@@ -314,9 +314,9 @@ const { apiMock, state, resetState, resetSeq, triggerBack } = vi.hoisted(() => {
   }
 })
 
-vi.mock('../api', () => ({ api: apiMock }))
+vi.mock('../../../console/src/api', () => ({ api: apiMock }))
 
-import Knowledge from './Knowledge'
+import Knowledge from '../../../console/src/pages/Knowledge'
 
 beforeEach(() => {
   resetState()

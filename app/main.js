@@ -24,6 +24,8 @@ import { initSkins } from './features/skins.mjs'
 import { initConsoleIpc } from './features/console-ipc.mjs'
 import { initSettings } from './features/settings.mjs'
 import { initConsoleState } from './features/console-state.mjs'
+import { initVoiceInput } from './features/voice-input.mjs'
+import { initVoiceMessages } from './features/voice-messages.mjs'
 import { initInteraction } from './features/interaction.mjs'
 import { initPromptIpc } from './features/prompts-ipc.mjs'
 import { initRecording } from './features/recording.mjs'
@@ -46,11 +48,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 process.on('uncaughtException', (e) => log('uncaught: ' + (e && e.stack ? e.stack : e)))
 process.on('unhandledRejection', (e) => log('unhandled: ' + (e && e.stack ? e.stack : e)))
 
+// 启动后首次主动动作卡顿的现场日志：子进程退出/GPU 进程异常
+app.on('child-process-gone', (_event, details) => {
+  try {
+    log('child process gone: ' + JSON.stringify(details))
+  } catch {}
+})
+
+// 主进程事件循环卡顿（主线程同步阻塞时会晚到）；正常运行时不会产生日志
+let __loopTickAt = Date.now()
+setInterval(() => {
+  const now = Date.now()
+  const lag = now - __loopTickAt - 1000
+  __loopTickAt = now
+  if (lag > 250 && lag < 30000) log(`event loop lag: ${lag}ms`)
+}, 1000)
+
 /* ---------- 全局状态 ---------- */
 let quitting = false
 
 let win = null
 let taskCtl = null
+let monologueCtl = null
+let voiceCtl = null
 let previousRunInfo = { unclean: false, previous: null }
 let recoveredTaskIds = []
 
@@ -129,6 +149,12 @@ const settingsCtl = initSettings({
   getWin: () => win,
   consoleCtl,
   writeConfig,
+  isVoiceRecording: () => voiceCtl?.isRecording?.() === true,
+  onTtsBusyChange: () => {
+    try {
+      voiceCtl?.broadcastState?.()
+    } catch {}
+  },
   onActionFrequencyChange: () => {
     try {
       behaviorCtl?.rescheduleNextAction?.()
@@ -181,7 +207,6 @@ initMood({
   isSleeping: behaviorCtl.isBehaviorSleeping,
   getSleepKind: behaviorCtl.getSleepKind,
   getSleepLabel: behaviorCtl.getSleepLabel,
-  getPersonaName: () => activePersona?.name || '',
   onChange: () => {
     trayCtl.refreshTrayMood()
     consoleCtl.broadcastConsoleState()
@@ -212,6 +237,11 @@ const chatCtl = initChat({
     try {
       const consoleWin = consoleCtl.getConsoleWin?.()
       if (consoleWin && !consoleWin.isDestroyed()) consoleWin.webContents.send(channel, payload)
+    } catch {}
+  },
+  onUserEngagement: () => {
+    try {
+      monologueCtl?.noteUserEngagement?.()
     } catch {}
   },
   onModelConfigChange: () => {
@@ -258,11 +288,25 @@ const consoleIpcCtl = initConsoleIpc({
     try {
       trayCtl.refreshTrayMood()
     } catch {}
+    try {
+      consoleCtl.broadcastConsoleState()
+    } catch {}
   }
+})
+voiceCtl = initVoiceInput({
+  log,
+  getConsoleWin: () => consoleCtl.getConsoleWin?.() || null,
+  getPetWin: () => win,
+  getTtsBusy: () => settingsCtl.getTtsBusy(),
+  stopTts: () => settingsCtl.stopSpeaking()
+})
+initVoiceMessages({
+  log,
+  getConsoleWin: () => consoleCtl.getConsoleWin?.() || null
 })
 initPromptIpc({ log })
 
-const monologueCtl = initMonologue({
+monologueCtl = initMonologue({
   log,
   chat: chatCtl,
   bubbleCtl,
@@ -274,6 +318,7 @@ const monologueCtl = initMonologue({
   petPlay: behaviorCtl.petPlay,
   hasAnim: behaviorCtl.hasAnim,
   getInteractionModelEnabled: settingsCtl.getInteractionModelEnabled,
+  recordChatEntry: chatCtl.recordChatEntry,
   writeConfig,
   consoleCtl
 })
@@ -300,7 +345,13 @@ const interactionCtl = initInteraction({
   monologueCtl,
   skinCtl,
   bubbleCtl,
-  settingsCtl
+  settingsCtl,
+  recordChatEntry: chatCtl.recordChatEntry,
+  onUserEngagement: () => {
+    try {
+      monologueCtl?.noteUserEngagement?.()
+    } catch {}
+  }
 })
 
 setInterval(behaviorCtl.behaviorTick, 10000)
@@ -379,6 +430,7 @@ const consoleStateCtl = initConsoleState({
   getPreferCloud: chatCtl.getPreferCloud,
   getModelEnabled: chatCtl.getModelEnabled,
   getRecording: () => recordingCtl.getState(),
+  getPersonaName: () => activePersona?.name || '',
   getSleepLabel: behaviorCtl.getSleepLabel,
   isSleeping: behaviorCtl.isBehaviorSleeping,
   writeConfig,
@@ -405,6 +457,9 @@ if (!app.requestSingleInstanceLock()) {
   }
   app.whenReady().then(async () => {
     log('app ready')
+    try {
+      log('gpu features: ' + JSON.stringify(app.getGPUFeatureStatus()))
+    } catch {}
     // 密钥解密依赖 Electron safeStorage；必须等 app ready 后再读嵌入配置，否则会误报“密钥不可读、嵌入失败”
     try {
       knowledgeBase.refreshEmbeddingConfig()
@@ -502,6 +557,9 @@ if (!app.requestSingleInstanceLock()) {
   } catch {}
     try {
       void recordingCtl.shutdown()
+    } catch {}
+    try {
+      voiceCtl?.shutdown?.()
     } catch {}
     try {
       stopVoiceEngine()

@@ -9,9 +9,9 @@ const { apiMock } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('../api', () => ({ api: apiMock }))
+vi.mock('../../../console/src/api', () => ({ api: apiMock }))
 
-import Home from './Home'
+import Home from '../../../console/src/pages/Home'
 
 const state: any = {
   skins: [],

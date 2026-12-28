@@ -18,6 +18,7 @@ function collect(relDir) {
 
 collect('hands/ocr-models/ppocrv6-tiny')
 collect('hands/piper/voices')
+collect('hands/asr-models/sensevoice-small-int8')
 targets.sort()
 
 const files = targets.map((abs) => {

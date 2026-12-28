@@ -12,6 +12,7 @@ import { formatTaskResult } from '../core/task-result-text.mjs'
 import { insertPendingTurnMarkers } from '../core/chat-context.mjs'
 import { extractReadableUrls } from '../core/chat-url.mjs'
 import { buildChatSystemPrompt } from '../core/chat-prompt.mjs'
+import { normalizeVoiceAudio, voiceMessageFileExists } from '../core/voice-message-store.mjs'
 import { getPrompts } from '../core/prompt-store.mjs'
 import { runChatMode } from '../core/chat-mode.mjs'
 import {
@@ -45,6 +46,7 @@ import {
   addChatMessage,
   updateChatMessageSticker,
   recentChatMessages,
+  chatHistoryPage,
   latestDailySummary,
   getDailyMemoryMark,
   setDailyMemoryMark,
@@ -92,7 +94,8 @@ export function initChat(hooks = {}) {
     // 2B：聊天自动检索和 knowledge_* 只读工具从这里取同一个知识库服务。
     knowledgeBase = null,
     onModelConfigChange = () => {},
-    notifyConsole = () => {}
+    notifyConsole = () => {},
+    onUserEngagement = () => {}
   } = hooks
 
   const models = createModelsService({ log, onConfigChange: onModelConfigChange, knowledgeBase })
@@ -329,7 +332,13 @@ export function initChat(hooks = {}) {
   /** 只取用户自己说过的话，桌宠回复、表情包、空消息都不参与长期记忆提取。 */
   function pickUserDialogue(msgs, maxChars = 2000) {
     const lines = msgs
-      .filter((m) => m && m.role === 'user' && String(m.content || '').trim())
+      .filter(
+        (m) =>
+          m &&
+          m.role === 'user' &&
+          (m.source || 'chat') === 'chat' &&
+          String(m.content || '').trim()
+      )
       .map((m) => `- ${String(m.content || '').trim().slice(0, 200)}`)
     const picked = []
     let total = 0
@@ -381,7 +390,10 @@ export function initChat(hooks = {}) {
     const marked = Number(mark && mark.last_message_id) || 0
     const latestId = msgs.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0)
     const lastUserId = msgs.reduce(
-      (m, x) => (x.role === 'user' && String(x.content || '').trim() ? Math.max(m, Number(x.id) || 0) : m),
+      (m, x) =>
+        x.role === 'user' && (x.source || 'chat') === 'chat' && String(x.content || '').trim()
+          ? Math.max(m, Number(x.id) || 0)
+          : m,
       0
     )
     if (!force && (latestId <= marked || !lastUserId || lastUserId <= marked)) {
@@ -889,6 +901,23 @@ export function initChat(hooks = {}) {
 
   async function handleChatSend(_e, messages, route) {
     if (!Array.isArray(messages) || !messages.length) return { ok: false, error: '消息为空' }
+    let userAudio = null
+    const rawLastUser = [...messages]
+      .reverse()
+      .find(
+        (m) =>
+          m &&
+          m.role === 'user' &&
+          typeof m.content === 'string' &&
+          m.content.trim()
+      )
+    if (rawLastUser && rawLastUser.audio) {
+      const normalized = normalizeVoiceAudio(rawLastUser.audio)
+      if (!normalized || !voiceMessageFileExists(normalized)) {
+        return { ok: false, error: '语音消息文件不存在，请重新录制发送' }
+      }
+      userAudio = normalized
+    }
     const clean = messages
       .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .slice(-24)
@@ -912,10 +941,21 @@ export function initChat(hooks = {}) {
       // 用户消息一发出就落库，切页面/关控制台再回来也能立刻看到刚发的内容
       let userMessageId = null
       try {
-        userMessageId = addChatMessage(sid, 'user', lastUser.content.slice(0, 2000))
+        userMessageId = addChatMessage(
+          sid,
+          'user',
+          lastUser.content.slice(0, 2000),
+          null,
+          null,
+          'chat',
+          userAudio
+        )
       } catch (e) {
         log('chat user message save failed: ' + (e && e.message ? e.message : e))
       }
+      try {
+        onUserEngagement()
+      } catch {}
       try {
         const bondGain = recordCare('chat')
         const moodGain = recordMoodCare('chat')
@@ -1508,6 +1548,30 @@ export function initChat(hooks = {}) {
     } catch {}
   }
 
+  /**
+   * 非聊天框入口（点击/拖动互动、主动说话）写入同一条聊天记录并实时同步控制台。
+   * source 用来区分普通聊天、互动和主动消息；不参与长期记忆提取动作行会自动过滤。
+   */
+  function recordChatEntry({ role, content, source = 'chat' } = {}) {
+    const text = String(content ?? '').trim()
+    if (!text) return { ok: false, error: '消息为空' }
+    if (role !== 'user' && role !== 'assistant') return { ok: false, error: '无效的消息角色' }
+    const sourceText = ['chat', 'interaction', 'monologue', 'task'].includes(String(source))
+      ? String(source)
+      : 'chat'
+    let id = null
+    try {
+      id = addChatMessage(chatSessionId(), role, text.slice(0, 2000), null, null, sourceText)
+    } catch (e) {
+      log('chat entry save failed: ' + (e && e.message ? e.message : e))
+      return { ok: false, error: '消息保存失败' }
+    }
+    const cleanText = text.slice(0, 2000)
+    if (role === 'user') notifyChatLive({ type: 'user', content: cleanText })
+    else notifyChatLive({ type: 'assistant', result: { ok: true, content: cleanText, source: sourceText } })
+    return { ok: true, id }
+  }
+
   async function routeInput(text) {
     const content = String(text ?? '').trim().slice(0, 2000)
     if (!content) return { ok: false, error: '消息为空' }
@@ -1538,9 +1602,9 @@ export function initChat(hooks = {}) {
     return result
   }
 
-  ipcMain.handle('console:chat:history', (_e, limit) => {
+  ipcMain.handle('console:chat:history', (_e, options) => {
     try {
-      const items = recentChatMessages(limit).map((m) => {
+      const withDebug = (m) => {
         if (!m) return m
         const debug = chatDebugById.get(Number(m.id))
         if (!debug) return m
@@ -1553,8 +1617,21 @@ export function initChat(hooks = {}) {
           return { ...m, debug: { ...debug, calls } }
         }
         return m
-      })
-      return { ok: true, items, pending: chatPendingCount > 0 }
+      }
+      if (options && typeof options === 'object') {
+        const page = chatHistoryPage(options)
+        return {
+          ok: true,
+          items: page.items.map(withDebug),
+          hasMore: page.hasMore,
+          pending: chatPendingCount > 0
+        }
+      }
+      return {
+        ok: true,
+        items: recentChatMessages(options).map(withDebug),
+        pending: chatPendingCount > 0
+      }
     } catch (e) {
       return { ok: false, error: e && e.message ? e.message : String(e) }
     }
@@ -1583,6 +1660,9 @@ export function initChat(hooks = {}) {
     } catch (e) {
       log('task answer user message save failed: ' + (e && e.message ? e.message : e))
     }
+    try {
+      onUserEngagement()
+    } catch {}
     let routed = null
     try {
       routed = answerPendingTask(answer)
@@ -1609,6 +1689,7 @@ export function initChat(hooks = {}) {
   return {
     callModel,
     addTaskMessage,
+    recordChatEntry,
     routeInput,
     getWebRuntime: getChatWebRuntime,
     getEmbeddingRuntimeConfig: () => models.getEmbeddingRuntimeConfig(),

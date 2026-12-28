@@ -8,8 +8,8 @@ import {
   debugCallTitle,
   debugMessagesText,
   modelUsageSummary
-} from './ModelDebug'
-import type { ModelDebugCall } from '../api'
+} from '../../../console/src/components/ModelDebug'
+import type { ModelDebugCall } from '../../../console/src/api'
 
 const deepseekCall: ModelDebugCall = {
   stage: 'cua-native',

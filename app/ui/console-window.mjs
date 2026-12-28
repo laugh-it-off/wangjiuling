@@ -21,6 +21,33 @@ export function initConsoleWindow(hooks = {}) {
   let consoleWin = null
   let consoleStateTimer = null
 
+  // 只允许控制台窗口申请麦克风（P5 语音输入）；摄像头一律拒绝，其他窗口的 media 也拒绝。
+  function setupMediaPermissions(win) {
+    try {
+      const ses = win.webContents.session
+      const allowed = (wc) => !!wc && wc === win.webContents
+      ses.setPermissionCheckHandler((wc, permission, _origin, details) => {
+        if (permission !== 'media') return true
+        if (!allowed(wc)) return false
+        return details?.mediaType !== 'video'
+      })
+      ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+        if (permission !== 'media') {
+          callback(true)
+          return
+        }
+        if (!allowed(wc)) {
+          callback(false)
+          return
+        }
+        const types = Array.isArray(details?.mediaTypes) ? details.mediaTypes : []
+        callback(!types.includes('video'))
+      })
+    } catch (e) {
+      log('console media permission setup failed: ' + (e && e.message ? e.message : e))
+    }
+  }
+
   function savePosition() {
     if (!consoleWin || consoleWin.isDestroyed()) return
     try {
@@ -77,6 +104,7 @@ export function initConsoleWindow(hooks = {}) {
         nodeIntegration: false
       }
     })
+    setupMediaPermissions(consoleWin)
     const dist = path.join(__dirname, '..', 'console-dist', 'index.html')
     const dev = process.env.WANGJIULING_CONSOLE_DEV === '1'
     const load = dev

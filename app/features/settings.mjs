@@ -14,7 +14,9 @@ export function initSettings(hooks = {}) {
     getWin = () => null,
     consoleCtl,
     writeConfig = () => {},
-    onActionFrequencyChange = () => {}
+    onActionFrequencyChange = () => {},
+    isVoiceRecording = () => false,
+    onTtsBusyChange = () => {}
   } = hooks
 
   let actionFrequency = DEFAULT_ACTION_FREQUENCY
@@ -28,12 +30,52 @@ export function initSettings(hooks = {}) {
   let stickerModelEnabled = true
   let speechUntil = 0
   let speechPriority = 0
+  let ttsBusy = false
+  let ttsBusyTimer = null
 
   initVoice({
     getWin,
     getConfig: () => ({ rate: ttsRate, volume: ttsVolume, voice: ttsVoice }),
-    log
+    log,
+    onTtsUnavailable: () => {
+      speechUntil = 0
+      speechPriority = 0
+      setTtsBusy(false)
+    }
   })
+
+  function clearTtsBusyTimer() {
+    if (ttsBusyTimer) {
+      clearTimeout(ttsBusyTimer)
+      ttsBusyTimer = null
+    }
+  }
+
+  function setTtsBusy(next) {
+    if (ttsBusy === next) return
+    ttsBusy = next
+    if (!next) clearTtsBusyTimer()
+    try {
+      onTtsBusyChange(next)
+    } catch {}
+  }
+
+  // TTS 是异步合成 + 渲染层播放；结束时由 pet 的 tts:ended 通知。
+  // 这里留一个兜底计时，避免合成失败或窗口异常时麦克风按钮一直禁用。
+  function markTtsStarted(text) {
+    setTtsBusy(true)
+    clearTtsBusyTimer()
+    // 至少覆盖两轮在线合成超时（15s×2）和播放，避免合成还没回来就放开麦克风。
+    const ms = Math.min(120000, Math.max(45000, 2000 + String(text || '').length * 260 + 35000))
+    ttsBusyTimer = setTimeout(() => {
+      ttsBusyTimer = null
+      if (!ttsBusy) return
+      speechUntil = 0
+      speechPriority = 0
+      setTtsBusy(false)
+    }, ms)
+    ttsBusyTimer.unref?.()
+  }
 
   // 在线 edge-tts；渲染层负责播放和音量
   function speakText(text, force = false, priority = 1) {
@@ -42,6 +84,10 @@ export function initSettings(hooks = {}) {
     const win = getWin()
     if (!t || !win || win.isDestroyed()) return
     if (ttsMuted) return
+    if (isVoiceRecording()) {
+      log('tts skip (voice recording)')
+      return
+    }
     const now = Date.now()
     // 低优先级（动作气泡）不打断正在播的独白/聊天；聊天最高
     if (!force && now < speechUntil && priority <= speechPriority) {
@@ -55,19 +101,23 @@ export function initSettings(hooks = {}) {
     if (force) log('tts test send: ' + t.slice(0, 40))
     if (ttsVoice === 'offline') {
       if (piperSynth(t)) {
+        markTtsStarted(t)
         if (force) log('tts piper: ' + t.slice(0, 40))
         return
       }
+      markTtsStarted(t)
       void edgeSpeak(t)
       return
     }
     if (force) log('tts edge voice: ' + ttsVoice)
+    markTtsStarted(t)
     void edgeSpeak(t)
   }
 
   function stopSpeaking() {
     speechUntil = 0
     speechPriority = 0
+    setTtsBusy(false)
     stopVoiceEngine()
     try {
       const win = getWin()
@@ -116,6 +166,7 @@ export function initSettings(hooks = {}) {
   ipcMain.on('tts:ended', () => {
     speechUntil = 0
     speechPriority = 0
+    setTtsBusy(false)
   })
   ipcMain.on('console:tts:set', (_e, v) => {
     if (!v || typeof v !== 'object') return
@@ -177,6 +228,7 @@ export function initSettings(hooks = {}) {
     applyConfig,
     getTtsEnabled: () => ttsEnabled,
     getTtsMuted: () => ttsMuted,
+    getTtsBusy: () => ttsBusy,
     getInteractionModelEnabled: () => interactionModelEnabled,
     getStickerModelEnabled: () => stickerModelEnabled,
     getActionFrequency: () => actionFrequency,
@@ -184,6 +236,7 @@ export function initSettings(hooks = {}) {
       actionFrequency,
       ttsEnabled,
       ttsMuted,
+      ttsBusy,
       ttsRate,
       ttsVolume,
       ttsVoice,

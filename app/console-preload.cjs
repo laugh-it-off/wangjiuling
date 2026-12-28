@@ -81,10 +81,32 @@ contextBridge.exposeInMainWorld('consoleApi', {
   chatAnswer: (text) => ipcRenderer.invoke('console:chat:answer', String(text || '')),
   taskSend: (text) => ipcRenderer.invoke('console:task:send', String(text || '')),
   taskStop: () => ipcRenderer.invoke('console:task:stop'),
+  voiceStart: (options) =>
+    ipcRenderer.invoke('console:voice:start', { partial: options?.partial === true }),
+  voiceChunk: (chunk) => ipcRenderer.send('console:voice:chunk', String(chunk || '')),
+  voiceEnd: () => ipcRenderer.invoke('console:voice:end'),
+  voiceCancel: () => ipcRenderer.invoke('console:voice:cancel'),
+  saveVoiceMessage: (audio) => ipcRenderer.invoke('console:voice-message:save', String(audio || '')),
+  getVoiceMessage: (id) => ipcRenderer.invoke('console:voice-message:read', String(id || '')),
+  getVoiceState: () => ipcRenderer.invoke('console:voice:state'),
+  onVoiceState: (cb) => {
+    const listener = (_e, state) => cb(state)
+    ipcRenderer.on('console:voice:state', listener)
+    return () => ipcRenderer.removeListener('console:voice:state', listener)
+  },
+  onVoicePartial: (cb) => {
+    const listener = (_e, text) => cb(String(text || ''))
+    ipcRenderer.on('console:voice:partial', listener)
+    return () => ipcRenderer.removeListener('console:voice:partial', listener)
+  },
   getTaskQueue: () => ipcRenderer.invoke('console:task:queue'),
   cancelQueuedTask: (id) => ipcRenderer.invoke('console:task:queue:cancel', String(id || '')),
   taskConfirm: (id, decision) => ipcRenderer.invoke('console:task:confirm', String(id || ''), String(decision || '')),
-  getChatHistory: (limit) => ipcRenderer.invoke('console:chat:history', Number(limit) || 20),
+  getChatHistory: (options) =>
+    ipcRenderer.invoke(
+      'console:chat:history',
+      options && typeof options === 'object' ? options : Number(options) || 20
+    ),
   kbFolders: () => ipcRenderer.invoke('console:knowledge:folders'),
   kbFolderCreate: (payload) =>
     ipcRenderer.invoke('console:knowledge:folder-create', payload && typeof payload === 'object' ? payload : {}),

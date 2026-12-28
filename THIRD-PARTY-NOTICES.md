@@ -34,16 +34,17 @@ SOFTWARE.
 
 ## npm dependencies
 
-本仓库不提交 `node_modules/`。运行 `npm install` 后，各 npm 包会随包保留自己的 LICENSE/NOTICE 文件。主要运行时依赖包括 Electron、React、pdfjs-dist、rapidocr-node、@napi-rs/canvas 等，具体版本见 `package-lock.json`。以各包自身的许可为准。
+本仓库不提交 `node_modules/`。运行 `npm install` 后，各 npm 包会随包保留自己的 LICENSE/NOTICE 文件。主要运行时依赖包括 Electron、React、pdfjs-dist、rapidocr-node、sherpa-onnx-node（Apache-2.0）及其 Windows 原生包、@napi-rs/canvas 等，具体版本见 `package-lock.json`。以各包自身的许可为准。
 
 ## 可选外部组件（本仓库不包含）
 
-以下组件用于本地 OCR 和离线语音，不在本仓库中分发，需要从上游获取并按各自许可使用：
+以下组件用于本地 OCR、离线语音和本地语音识别，不在本仓库中分发，需要从上游获取并按各自许可使用：
 
 - **RapidOCR / PP-OCRv6 tiny 模型**：Apache-2.0；来源和模型列表见 https://github.com/RapidAI/RapidOCR 与 https://rapidai.github.io/RapidOCRDocs/v3.10.0/model_list/ 。`npm` 依赖 `rapidocr-node` 也是 Apache-2.0。
 - **Piper**：MIT，来源 https://github.com/rhasspy/piper 。Windows 发布包见 https://github.com/rhasspy/piper/releases 。
 - **eSpeak NG**：GPL-3.0-or-later，来源 https://github.com/espeak-ng/espeak-ng 。Piper 的 Windows 发行包使用的 eSpeak NG 数据和组件遵循该许可。
 - **中文语音模型 `zh_CN-huayan-medium`**：来自 https://huggingface.co/rhasspy/piper-voices ，上游标注为 MIT；训练数据权利未在本项目内进一步核实。
+- **SenseVoiceSmall 语音识别模型（ONNX int8 转换版）**：来自 FunAudioLLM/SenseVoice（https://github.com/FunAudioLLM/SenseVoice ）的 SenseVoiceSmall 权重，由 sherpa-onnx 转换为 ONNX 格式。模型名称保留为 SenseVoiceSmall；模型权重按 FunASR Model Open Source License Agreement v1.1 使用，版权归阿里巴巴集团（Alibaba Group）等相关权利人所有，条款见 [docs/third-party/FUNASR-MODEL-LICENSE.txt](docs/third-party/FUNASR-MODEL-LICENSE.txt)。
 
 ## 角色素材
 
