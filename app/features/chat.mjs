@@ -109,12 +109,13 @@ export function initChat(hooks = {}) {
     typeof models.getRunnableVisionChain === 'function' && models.getRunnableVisionChain().length > 0
   const getModelBudget = (route = 'chat') => models.getModelBudget(route)
 
+  // 模型不可用时的兜底话术是所有形象共用的，不绑定某个具体人格。
   function noModelChatReply(messages) {
     const last = [...messages].reverse().find((m) => m.role === 'user')
     const text = String((last && last.content) || '')
     if (/你好|在吗|嗨|hello/i.test(text)) return '在呢。现在还没有选择联网或本地模型，我先用离线模式陪你。'
     if (/谢谢|辛苦/.test(text)) return '不客气，我还在桌面上守着呢。'
-    if (/干嘛|做什么|忙什么/.test(text)) return '我在桌面上游来游去。现在还没有选择模型，先用离线模式陪你。'
+    if (/干嘛|做什么|忙什么/.test(text)) return '我在桌面上待着呢。现在还没有选择模型，先用离线模式陪你。'
     if (/[?？]$/.test(text)) return '这个问题得等选好模型后才能好好回答；现在我先用离线模式陪着你。'
     return '现在还没有选择联网或本地模型，我先用离线模式陪你；需要时到控制台的“模型”页选择模型。'
   }
@@ -124,7 +125,7 @@ export function initChat(hooks = {}) {
     const text = String((last && last.content) || '')
     if (/你好|在吗|嗨|hello/i.test(text)) return '在呢。现在联网和本地模型都连不上，我先用离线模式陪你。'
     if (/谢谢|辛苦/.test(text)) return '不客气，我还在桌面上守着呢。'
-    if (/干嘛|做什么|忙什么/.test(text)) return '我在桌面上游来游去。模型暂时连不上，先用离线模式陪你。'
+    if (/干嘛|做什么|忙什么/.test(text)) return '我在桌面上待着呢。模型暂时连不上，先用离线模式陪你。'
     if (/[?？]$/.test(text)) return '这个问题得等模型恢复才能好好回答；现在联网和本地都连不上，我先记着。'
     return '现在联网和本地模型都连不上，我先用离线模式陪你；等恢复了再认真回答。'
   }
@@ -134,7 +135,7 @@ export function initChat(hooks = {}) {
     const text = String((last && last.content) || '')
     if (/你好|在吗|嗨|hello/i.test(text)) return '在呢。模型调用已关闭，我正用离线模式陪你。'
     if (/谢谢|辛苦/.test(text)) return '不客气，我还在桌面上守着呢。'
-    if (/干嘛|做什么|忙什么/.test(text)) return '我在桌面上游来游去。模型调用已关闭，先用离线模式陪你。'
+    if (/干嘛|做什么|忙什么/.test(text)) return '我在桌面上待着呢。模型调用已关闭，先用离线模式陪你。'
     if (/[?？]$/.test(text)) {
       return '模型调用总开关已关闭，这个问题现在没法用模型回答；需要时到控制台的“模型”页打开“允许调用模型”。'
     }

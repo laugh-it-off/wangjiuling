@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
   api: {
@@ -198,6 +198,35 @@ describe('Chat live messages from bubbles and voice', () => {
 
     expect(await screen.findByText('回复')).toBeTruthy()
     expect(document.querySelectorAll('.chat-meta')).toHaveLength(0)
-    expect(screen.queryByText('显示模型调用详情')).toBeNull()
+    expect(screen.queryByText('显示消息详情')).toBeNull()
+  })
+
+  it('shows content sources only when message details are on', async () => {
+    localStorage.setItem('feiyu.showModelDebugDetails', '0')
+    render(createElement(Chat, { active: true }))
+    await screen.findByText('在呢，想聊什么？也可以让我记点事、看看屏幕。')
+    await waitFor(() => expect(mocks.api.onChatMessage).toHaveBeenCalled())
+
+    act(() => {
+      mocks.live?.({
+        type: 'assistant',
+        result: {
+          ok: true,
+          name: '测试模型',
+          modelId: 'mock',
+          content: '带来源的回复',
+          knowledgeRefs: [{ docId: 'doc-1', title: '测试知识', version: 1 }],
+          webRefs: []
+        }
+      })
+    })
+
+    expect(await screen.findByText('带来源的回复')).toBeTruthy()
+    expect(screen.queryByText('内容来源（1）')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(screen.getByRole('switch', { name: '显示消息详情' }))
+    expect(await screen.findByText('内容来源（1）')).toBeTruthy()
+    expect(screen.getByText(/测试知识/)).toBeTruthy()
   })
 })

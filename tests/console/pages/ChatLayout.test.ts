@@ -81,36 +81,36 @@ describe('Chat layout and menus', () => {
   it('shows the persona title and puts chat options inside the three-dot menu', async () => {
     await renderChat()
     expect(screen.getByText('王久灵')).toBeTruthy()
-    expect(screen.queryByText('显示模型调用详情')).toBeNull()
+    expect(screen.queryByText('显示消息详情')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
-    expect(screen.getByText('显示模型调用详情')).toBeTruthy()
+    expect(screen.getByText('显示消息详情')).toBeTruthy()
     expect(screen.getByText('朗读回复')).toBeTruthy()
     expect(screen.getByText('聊天记录只保存在本机；让桌宠动手前会先征求你的同意。')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '清空显示' })).toBeNull()
 
-    const debugToggle = screen.getByRole('switch', { name: '显示模型调用详情' })
+    const debugToggle = screen.getByRole('switch', { name: '显示消息详情' })
     fireEvent.click(debugToggle)
     expect((debugToggle as HTMLInputElement).checked).toBe(true)
     expect(localStorage.getItem('feiyu.showModelDebugDetails')).toBe('1')
 
     fireEvent.mouseDown(document.body)
-    await waitFor(() => expect(screen.queryByText('显示模型调用详情')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('显示消息详情')).toBeNull())
   })
 
   it('toggles the three-dot panel and keeps it open while changing options', async () => {
     await renderChat()
     const more = screen.getByRole('button', { name: '更多' })
     fireEvent.click(more)
-    expect(screen.getByText('显示模型调用详情')).toBeTruthy()
+    expect(screen.getByText('显示消息详情')).toBeTruthy()
     fireEvent.click(more)
-    expect(screen.queryByText('显示模型调用详情')).toBeNull()
+    expect(screen.queryByText('显示消息详情')).toBeNull()
 
     fireEvent.click(more)
     const speakToggle = screen.getByRole('switch', { name: '朗读回复' })
     fireEvent.click(speakToggle)
     expect(mocks.api.setChatSpeakReply).toHaveBeenCalledWith(true)
-    expect(screen.getByText('显示模型调用详情')).toBeTruthy()
+    expect(screen.getByText('显示消息详情')).toBeTruthy()
   })
 
   it('opens the prompt editor and the chat history panel', async () => {
@@ -131,12 +131,12 @@ describe('Chat layout and menus', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /编辑提示词/ }))
     expect(await screen.findByRole('dialog', { name: '编辑提示词' })).toBeTruthy()
-    expect(screen.getByText('显示模型调用详情')).toBeTruthy()
+    expect(screen.getByText('显示消息详情')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑提示词' })).toBeNull())
-    expect(screen.getByText('显示模型调用详情')).toBeTruthy()
+    expect(screen.getByText('显示消息详情')).toBeTruthy()
     fireEvent.mouseDown(document.body)
-    await waitFor(() => expect(screen.queryByText('显示模型调用详情')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('显示消息详情')).toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: '聊天记录' }))
     const dialog = await screen.findByRole('dialog', { name: '聊天记录' })

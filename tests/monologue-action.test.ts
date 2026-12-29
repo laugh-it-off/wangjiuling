@@ -137,4 +137,15 @@ describe('monologue mutter action', () => {
     const text = bubbleCtl.showBubble.mock.calls[0]?.[0]
     expect(['在吗…', '怎么一直不说话', '还在忙吗', '半天没动静了']).toContain(text)
   })
+
+  it('keeps shared action bubbles free of persona-specific fish wording', async () => {
+    const { ctl, bubbleCtl } = await setup()
+    for (const sem of ['emote.fish', 'emote.whale', 'emote.bubble', 'emote.happy']) {
+      bubbleCtl.showBubble.mockClear()
+      ctl.maybeBubbleFor(sem, true, true)
+      const text = bubbleCtl.showBubble.mock.calls[0]?.[0]
+      expect(text).toBeTruthy()
+      expect(text).not.toMatch(/鱼|钓|鲸|吐泡泡|游/)
+    }
+  })
 })

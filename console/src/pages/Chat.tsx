@@ -907,7 +907,7 @@ export default function Chat({
                   <span className="chat-menu-arrow" aria-hidden="true">›</span>
                 </button>
                 <label className="chat-menu-row chat-menu-switch">
-                  <span className="chat-menu-label">显示模型调用详情</span>
+                  <span className="chat-menu-label">显示消息详情</span>
                   <input
                     type="checkbox"
                     role="switch"
@@ -957,7 +957,7 @@ export default function Chat({
                   <div className="chat-bubble">{m.content}</div>
                 )}
                 {m.meta && showDebug && <div className="chat-meta">{m.meta}</div>}
-                <ChatSources knowledgeRefs={m.knowledgeRefs} webRefs={m.webRefs} />
+                {showDebug && <ChatSources knowledgeRefs={m.knowledgeRefs} webRefs={m.webRefs} />}
                 {m.debug && showDebug && <ChatDebugPanel debug={m.debug} />}
               </div>
             </div>
