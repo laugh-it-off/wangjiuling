@@ -13,6 +13,7 @@ function classifyRunFile(name, image) {
   if (name.startsWith('learn-summary')) return 'learn-summary'
   if (name.startsWith('learn-repair')) return 'learn-repair'
   if (name.startsWith('monologue')) return 'monologue'
+  if (name.startsWith('action-lines')) return 'action-lines'
   if (name.startsWith('daily-summary')) return 'daily-summary'
   if (name.startsWith('memory-consolidate')) return 'memory-consolidate'
   if (name.startsWith('task-') || name === 'task.json') return 'task'
@@ -73,6 +74,8 @@ function taskGroupMeta(folderName, dir) {
   const isDailySummary = files.some((f) => f.name === 'daily-summary.json') || folderName.startsWith('daily-summary-')
   const isMemoryConsolidate =
     files.some((f) => f.name === 'memory-consolidate.json') || folderName.startsWith('memory-consolidate-')
+  const isActionLines =
+    files.some((f) => f.name === 'action-lines.json') || folderName.startsWith('action-lines-')
   const runType = isTaskGroup
     ? 'task-group'
     : isLearnRepair
@@ -85,6 +88,8 @@ function taskGroupMeta(folderName, dir) {
             ? 'daily-summary'
             : isMemoryConsolidate
               ? 'memory-consolidate'
+              : isActionLines
+                ? 'action-lines'
               : 'skill-group'
   return {
     name: folderName,
@@ -125,6 +130,7 @@ function fillTaskGroupMeta(entry) {
       'learn-summary.json',
       'learn-repair.json',
       'monologue.json',
+      'action-lines.json',
       'daily-summary.json',
       'memory-consolidate.json'
     ]) {
@@ -134,6 +140,8 @@ function fillTaskGroupMeta(entry) {
       const title =
         data.kind === 'monologue'
           ? data.text || data.intent || '主动说话'
+          : data.kind === 'action-lines'
+            ? `动作台词：${data.skinName || data.skinId || '未命名形象'} ${data.generated ?? 0}/${data.totalActions ?? 0}`
           : data.name || data.goal || data.skillId || data.text || ''
       entry.title = String(title || '').slice(0, 80) || entry.name
       entry.ok = data.ok === true

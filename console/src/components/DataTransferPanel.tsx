@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type PersonalDataExportOptions } from '../api'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 
 type ExportGroupKey =
   | 'chatMemory'
@@ -94,6 +95,8 @@ export default function DataTransferPanel({ notify }: { notify: (message: string
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null)
   const [busy, setBusy] = useState<'export' | 'import' | 'apply' | ''>('')
   const [error, setError] = useState('')
+
+  useEscapeKey(Boolean(dialog), closeDialog)
 
   function resetExportPassphrase() {
     setExportPassphrase('')

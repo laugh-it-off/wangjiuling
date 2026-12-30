@@ -48,6 +48,35 @@ describe('pet interaction replies', () => {
     expect(petPlay).not.toHaveBeenCalled()
   })
 
+  it('uses the offline click bubble when no model reply is available', async () => {
+    const petPlay = vi.fn()
+    const generateInteractionReply = vi.fn(async () => null)
+    const maybeBubbleFor = vi.fn(() => '嗯？')
+    const showBubble = vi.fn()
+    initInteraction({
+      behaviorCtl: {
+        hasAnim: () => false,
+        isAnimBusy: () => false,
+        wakeUp: () => {},
+        petPlay
+      },
+      monologueCtl: { generateInteractionReply, maybeBubbleFor },
+      skinCtl: {
+        getCurrentSkin: () => ({
+          renderer: 'sprite',
+          anims: { 'state.idle': {} },
+          actions: { core: { click: [] } }
+        })
+      },
+      bubbleCtl: { showBubble },
+      settingsCtl: { getInteractionModelEnabled: () => false }
+    })
+    const handler = mock.handlers.get('pet:interact')
+    await handler?.({})
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(maybeBubbleFor).toHaveBeenCalledWith('interaction.click', true)
+  })
+
   it('passes the selected click animation label to the interaction model', async () => {
     const petPlay = vi.fn()
     const generateInteractionReply = vi.fn(async () => '推一下眼镜……你点我干嘛')
@@ -55,7 +84,7 @@ describe('pet interaction replies', () => {
     const showBubble = vi.fn()
     initInteraction({
       behaviorCtl: {
-        hasAnim: (sem: string) => sem === 'emote.happy',
+        hasAnim: (sem: string) => sem === 'click.glasses',
         isAnimBusy: () => false,
         wakeUp: () => {},
         petPlay
@@ -66,8 +95,12 @@ describe('pet interaction replies', () => {
           renderer: 'sprite',
           anims: {
             'state.idle': {},
-            'emote.happy': { file: 'webm/点击回应-推眼镜浅笑.webm' }
-          }
+            'click.glasses': {
+              file: 'webm/点击回应-推眼镜浅笑.webm',
+              label: '推眼镜浅笑'
+            }
+          },
+          actions: { core: { click: ['click.glasses'] } }
         })
       },
       bubbleCtl: { showBubble },
@@ -77,7 +110,7 @@ describe('pet interaction replies', () => {
     await handler?.({})
     await Promise.resolve()
     expect(petPlay).toHaveBeenCalledWith(
-      'emote.happy',
+      'click.glasses',
       expect.objectContaining({ silentBubble: true })
     )
     expect(generateInteractionReply).toHaveBeenCalledWith('click', '推眼镜浅笑')
@@ -120,5 +153,39 @@ describe('pet interaction replies', () => {
       expect.objectContaining({ role: 'assistant', content: '戳我干嘛呀', source: 'interaction' })
     )
     expect(onUserEngagement).toHaveBeenCalled()
+  })
+
+  it('uses the configured click group instead of the legacy click list', async () => {
+    const petPlay = vi.fn()
+    const generateInteractionReply = vi.fn(async () => '好呀')
+    const maybeBubbleFor = vi.fn()
+    const showBubble = vi.fn()
+    initInteraction({
+      behaviorCtl: {
+        hasAnim: (sem: string) => sem === 'click.wave',
+        isAnimBusy: () => false,
+        wakeUp: () => {},
+        petPlay
+      },
+      monologueCtl: { generateInteractionReply, maybeBubbleFor },
+      skinCtl: {
+        getCurrentSkin: () => ({
+          renderer: 'sprite',
+          anims: {
+            'state.idle': { file: 'actions/idle.webm' },
+            'click.wave': { file: 'actions/wave.webm', label: '挥手' }
+          },
+          actions: { core: { click: ['click.wave'] }, customActions: [] }
+        })
+      },
+      bubbleCtl: { showBubble },
+      settingsCtl: { getInteractionModelEnabled: () => true }
+    })
+    const handler = mock.handlers.get('pet:interact')
+    await handler?.({})
+    await Promise.resolve()
+
+    expect(petPlay).toHaveBeenCalledWith('click.wave', expect.objectContaining({ silentBubble: true }))
+    expect(generateInteractionReply).toHaveBeenCalledWith('click', '挥手')
   })
 })

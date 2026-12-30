@@ -217,4 +217,17 @@ describe('DataTransferPanel', () => {
     expect(notify).toHaveBeenCalledWith('导入包已准备，桌宠正在重启…')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
+
+  it('closes the export and import dialogs with Escape', () => {
+    render(createElement(DataTransferPanel, { notify: vi.fn() }))
+    fireEvent.click(screen.getByRole('button', { name: '导出个人数据' }))
+    expect(screen.getByRole('dialog', { name: '导出个人数据' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '导入个人数据' }))
+    expect(screen.getByRole('dialog', { name: '导入个人数据' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })

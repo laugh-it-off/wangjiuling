@@ -31,6 +31,99 @@ export interface RecordingState {
   } | null
 }
 
+export interface SkinActionEntry {
+  semantic: string
+  id?: string
+  file?: string
+  src?: string
+  previewSrc?: string
+  seq?: SkinActionEntry[]
+  label?: string
+  name?: string
+  holdStart?: number
+  holdEnd?: number
+  fallStart?: number
+}
+
+export interface SkinTriggerAuto {
+  type: 'auto'
+  weight: number
+  minEnergy: number
+  moodBias: number
+  social: boolean
+}
+
+export interface SkinTriggerFestival {
+  type: 'festival'
+  holiday: string
+  oncePerOccurrence?: boolean
+}
+
+export type SkinTrigger = SkinTriggerAuto | SkinTriggerFestival
+
+export interface SkinCustomAction {
+  id: string
+  semantic: string
+  name: string
+  file?: string
+  src?: string
+  previewSrc?: string
+  enabled?: boolean
+  triggers?: SkinTrigger[]
+  label?: string
+}
+
+export interface SkinDetail {
+  ok: boolean
+  error?: string
+  skin?: {
+    id: string
+    name: string
+    renderer: string
+    isBuiltin: boolean
+    editable: boolean
+    canDelete: boolean
+    thumbnailSrc?: string
+  }
+  core?: Record<string, SkinActionEntry[]>
+  customActions?: SkinCustomAction[]
+  festivals?: Array<{ id: string; name: string }>
+}
+
+export interface SkinVideoPick {
+  ok: boolean
+  canceled?: boolean
+  path?: string
+  name?: string
+  size?: number
+  duration?: number
+  url?: string
+  error?: string
+}
+
+export interface ActionLineJob {
+  skinId: string
+  skinName?: string
+  running: boolean
+  startedAt?: number
+  finishedAt?: number | null
+  total?: number
+  generated?: number
+  calls?: number
+  batch?: number
+  ok?: boolean | null
+  error?: string
+  seen?: boolean
+}
+
+export interface SkinManageResult {
+  ok: boolean
+  error?: string
+  id?: string
+  deleted?: string
+  detail?: SkinDetail
+}
+
 export interface PetState {
   energy: number
   mood: number
@@ -43,9 +136,18 @@ export interface PetState {
   schedule: Schedule
   scale: number
   skin: string
-  skins: Array<{ id: string; name: string }>
+  skins: Array<{
+    id: string
+    name: string
+    isBuiltin?: boolean
+    canEdit?: boolean
+    canDelete?: boolean
+    canRename?: boolean
+  }>
   bubbleOpacity: number
   bubbleOffset: { x: number; y: number }
+  bubbleSizeMode: 'follow' | 'manual'
+  bubbleSize: number
   innerMonologueMode: 'off' | 'rules' | 'model'
   actionFrequency: number
   ttsEnabled: boolean
@@ -309,6 +411,7 @@ export interface RunFile {
     | 'learn-summary'
     | 'learn-repair'
     | 'monologue'
+    | 'action-lines'
     | 'daily-summary'
     | 'memory-consolidate'
     | 'task'
@@ -847,8 +950,32 @@ export interface ConsoleApi {
   setWebSearchProvider: (id: string) => Promise<{ ok: boolean; providerId?: string; error?: string }>
   setScale: (v: number) => void
   setSkin: (id: string) => void
+  getSkinDetail: (skinId?: string) => Promise<SkinDetail>
+  pickSkinVideo: () => Promise<SkinVideoPick>
+  pickSkinVideos: () => Promise<{
+    ok: boolean
+    canceled?: boolean
+    videos?: SkinVideoPick[]
+    error?: string
+  }>
+  generateSkinActionLines: (skinId?: string) => Promise<{
+    ok: boolean
+    generated?: number
+    total?: number
+    missing?: number
+    error?: string
+  }>
+  getSkinActionLineJobs: () => Promise<{
+    ok: boolean
+    jobs?: ActionLineJob[]
+    error?: string
+  }>
+  ackSkinActionLineJob: (skinId?: string) => Promise<{ ok: boolean; error?: string }>
+  manageSkin: (payload: Record<string, unknown>) => Promise<SkinManageResult>
   setBubbleOpacity: (v: number) => void
   setBubbleOffset: (o: { x: number; y: number }) => void
+  setBubbleSizeMode: (mode: 'follow' | 'manual') => void
+  setBubbleSize: (v: number) => void
   resetBubble: () => void
   setMonologue: (v: 'off' | 'rules' | 'model') => void
   setSchedule: (patch: Partial<Schedule>) => Promise<{ ok: boolean; schedule?: Schedule; error?: string }>
@@ -907,6 +1034,8 @@ const MOCK_STATE: PetState = {
   skins: [],
   bubbleOpacity: 0.3,
   bubbleOffset: { x: 0, y: 0 },
+  bubbleSizeMode: 'follow',
+  bubbleSize: 100,
   innerMonologueMode: 'rules',
   actionFrequency: 1,
   ttsEnabled: false,
@@ -1040,8 +1169,17 @@ const mock: ConsoleApi = {
   setWebSearchProvider: async () => ({ ok: false, error: 'mock' }),
   setScale: () => {},
   setSkin: () => {},
+  getSkinDetail: async () => ({ ok: false, error: 'mock' }),
+  pickSkinVideo: async () => ({ ok: true, canceled: true }),
+  pickSkinVideos: async () => ({ ok: true, canceled: true, videos: [] }),
+  generateSkinActionLines: async () => ({ ok: false, error: 'mock' }),
+  getSkinActionLineJobs: async () => ({ ok: true, jobs: [] }),
+  ackSkinActionLineJob: async () => ({ ok: true }),
+  manageSkin: async () => ({ ok: false, error: 'mock' }),
   setBubbleOpacity: () => {},
   setBubbleOffset: () => {},
+  setBubbleSizeMode: () => {},
+  setBubbleSize: () => {},
   resetBubble: () => {},
   setMonologue: () => {},
   setSchedule: async () => ({ ok: true, schedule: MOCK_STATE.schedule }),

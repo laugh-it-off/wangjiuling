@@ -26,9 +26,9 @@ export function initPetWindow(hooks = {}) {
     consoleCtl,
     petPlay = () => {},
     maybeBubbleFor = () => {},
-    wander = () => {},
     wakeUp = () => {},
-    getDragOffset = () => null
+    getDragOffset = () => null,
+    allowsOverflow = () => false
   } = hooks
 
   let win = null
@@ -152,8 +152,6 @@ export function initPetWindow(hooks = {}) {
           if (cmd.op === 'play' && cmd.semantic) {
             // 统一走 petPlay：这样手动播放也会触发对应气泡台词
             petPlay(String(cmd.semantic), { manualBubble: true })
-            const currentSkin = getCurrentSkin()
-            if (cmd.semantic === 'state.walk' && currentSkin && currentSkin.renderer === '3d') wander(1)
           } else {
             win.webContents.send('pet:do', cmd)
           }
@@ -225,7 +223,7 @@ export function initPetWindow(hooks = {}) {
       const b = win.getBounds()
       const sizeBad = Math.abs(b.width - WIN_W) > 2 || Math.abs(b.height - WIN_H) > 2
       const p = displayCtl.clampPosition(b.x, b.y, b.width, b.height)
-      const posBad = p.x !== b.x || p.y !== b.y
+      const posBad = !allowsOverflow() && (p.x !== b.x || p.y !== b.y)
       if (!sizeBad && !posBad) return
       fixingSize = true
       if (sizeBad) log(`move fix ${b.width}x${b.height} -> ${WIN_W}x${WIN_H}`)

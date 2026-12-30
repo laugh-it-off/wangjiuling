@@ -32,6 +32,7 @@ export function initSettings(hooks = {}) {
   let speechPriority = 0
   let ttsBusy = false
   let ttsBusyTimer = null
+  let ttsTalkAllowed = false
 
   initVoice({
     getWin,
@@ -62,8 +63,15 @@ export function initSettings(hooks = {}) {
 
   // TTS 是异步合成 + 渲染层播放；结束时由 pet 的 tts:ended 通知。
   // 这里留一个兜底计时，避免合成失败或窗口异常时麦克风按钮一直禁用。
-  function markTtsStarted(text) {
+  function markTtsStarted(text, talkAnimation = false) {
+    const wasBusy = ttsBusy
+    ttsTalkAllowed = !!talkAnimation
     setTtsBusy(true)
+    if (wasBusy) {
+      try {
+        onTtsBusyChange(true)
+      } catch {}
+    }
     clearTtsBusyTimer()
     // 至少覆盖两轮在线合成超时（15s×2）和播放，避免合成还没回来就放开麦克风。
     const ms = Math.min(120000, Math.max(45000, 2000 + String(text || '').length * 260 + 35000))
@@ -78,7 +86,7 @@ export function initSettings(hooks = {}) {
   }
 
   // 在线 edge-tts；渲染层负责播放和音量
-  function speakText(text, force = false, priority = 1) {
+  function speakText(text, force = false, priority = 1, talkAnimation = false) {
     if (!force && !ttsEnabled) return
     const t = sanitizeSpeechText(text)
     const win = getWin()
@@ -101,16 +109,16 @@ export function initSettings(hooks = {}) {
     if (force) log('tts test send: ' + t.slice(0, 40))
     if (ttsVoice === 'offline') {
       if (piperSynth(t)) {
-        markTtsStarted(t)
+        markTtsStarted(t, talkAnimation)
         if (force) log('tts piper: ' + t.slice(0, 40))
         return
       }
-      markTtsStarted(t)
+      markTtsStarted(t, talkAnimation)
       void edgeSpeak(t)
       return
     }
     if (force) log('tts edge voice: ' + ttsVoice)
-    markTtsStarted(t)
+    markTtsStarted(t, talkAnimation)
     void edgeSpeak(t)
   }
 
@@ -161,7 +169,7 @@ export function initSettings(hooks = {}) {
     consoleCtl.broadcastConsoleState()
   })
 
-  ipcMain.on('console:speak', (_e, text) => speakText(String(text || ''), true, 3))
+  ipcMain.on('console:speak', (_e, text) => speakText(String(text || ''), true, 3, true))
   ipcMain.on('console:speak-stop', () => stopSpeaking())
   ipcMain.on('tts:ended', () => {
     speechUntil = 0
@@ -229,6 +237,7 @@ export function initSettings(hooks = {}) {
     getTtsEnabled: () => ttsEnabled,
     getTtsMuted: () => ttsMuted,
     getTtsBusy: () => ttsBusy,
+    getTtsTalkAllowed: () => ttsTalkAllowed,
     getInteractionModelEnabled: () => interactionModelEnabled,
     getStickerModelEnabled: () => stickerModelEnabled,
     getActionFrequency: () => actionFrequency,

@@ -3,6 +3,27 @@
  * 任务控制不再挡住聊天气泡，两个窗口上下错开；权限确认气泡仍会阻断普通气泡，不走这里。
  * 桌宠头顶到脚下视为占用区：任何候选位置都不能落在这段区间里。
  */
+export const BUBBLE_SCALE_MIN = 0.6
+export const BUBBLE_FOLLOW_MIN = 0.75
+export const BUBBLE_SCALE_MAX = 1.5
+export const BUBBLE_FOLLOW_BASE = 0.6
+
+/** 跟随外观：以 60% 外观对应 100% 气泡为基准；45% 以下保底 75%，90% 以上封顶 150%。 */
+export function bubbleScaleForPet(petScale) {
+  const s = Number(petScale)
+  if (!Number.isFinite(s) || s <= 0) return 1
+  return Math.max(BUBBLE_FOLLOW_MIN, Math.min(BUBBLE_SCALE_MAX, s / BUBBLE_FOLLOW_BASE))
+}
+
+export function bubbleScaleForState(mode, petScale, manualPercent = 100) {
+  if (mode === 'manual') {
+    const percent = Number(manualPercent)
+    if (!Number.isFinite(percent) || percent <= 0) return 1
+    return Math.max(BUBBLE_SCALE_MIN, Math.min(BUBBLE_SCALE_MAX, percent / 100))
+  }
+  return bubbleScaleForPet(petScale)
+}
+
 export function avoidCompactBubble({ y, height, compact, workArea, petHeadTop, petBottom, gap = 8 } = {}) {
   const heightNum = Math.max(1, Number(height) || 1)
   const yNum = Number(y)

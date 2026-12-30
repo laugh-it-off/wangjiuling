@@ -2,7 +2,12 @@ import { BrowserWindow, screen } from 'electron'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initConfirmBubble } from './confirm-bubble.mjs'
-import { avoidCompactBubble } from './bubble-layout.mjs'
+import {
+  BUBBLE_SCALE_MAX,
+  BUBBLE_SCALE_MIN,
+  avoidCompactBubble,
+  bubbleScaleForState
+} from './bubble-layout.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const BUBBLE_W = 260
@@ -13,12 +18,15 @@ export function initBubble(hooks = {}) {
   const {
     log = () => {},
     getPetWindow = () => null,
+    getPetScale = () => 0.8,
     getTtsEnabled = () => false,
     speakText = () => {}
   } = hooks
 
   let bubbleOpacity = 0.3 // 0.15~0.95，设置面板可调
   let bubbleOffset = { x: 0, y: 0 } // 气泡位置偏移（像素），设置面板可调
+  let bubbleSizeMode = 'follow' // follow | manual
+  let bubbleSizePercent = 100 // 手动大小，60~150
   let autoAnchor = { x: 0.5, top: 0.04 } // 渲染层上报的自动值
   let manualAnchor = null // skin.json 里的手动值，只覆盖写了的字段
   let bubbleAnchor = { x: 0.5, top: 0.04 } // 生效值（自动 + 手动合并）
@@ -31,14 +39,19 @@ export function initBubble(hooks = {}) {
   let bubbleBelow = false
   let bubbleW = BUBBLE_W
   let bubbleH = BUBBLE_H
+  let bubbleBaseW = BUBBLE_W
+  let bubbleBaseH = BUBBLE_H
+  let bubbleZoom = 1
   const bubbleQueue = []
   let bubblePumping = false
+  const getBubbleScale = () => bubbleScaleForState(bubbleSizeMode, getPetScale(), bubbleSizePercent)
   const confirmBubble = initConfirmBubble({
     log,
     getPetWindow,
     getAnchor: () => bubbleAnchor,
     getOffset: () => bubbleOffset,
     getOpacity: () => bubbleOpacity,
+    getBubbleScale,
     beforeShow: (req) => {
       // 任务/技能控制气泡（compact）不挡普通气泡；权限确认才需要让普通气泡让位。
       if (req && req.compact) return
@@ -95,6 +108,27 @@ export function initBubble(hooks = {}) {
     return { ...bubbleOffset }
   }
 
+  function setSizeMode(mode) {
+    bubbleSizeMode = mode === 'manual' ? 'manual' : 'follow'
+  }
+
+  function getSizeMode() {
+    return bubbleSizeMode
+  }
+
+  function setSizePercent(v) {
+    const n = Number(v)
+    if (!Number.isFinite(n)) return
+    bubbleSizePercent = Math.max(
+      BUBBLE_SCALE_MIN * 100,
+      Math.min(BUBBLE_SCALE_MAX * 100, Math.round(n))
+    )
+  }
+
+  function getSizePercent() {
+    return bubbleSizePercent
+  }
+
   function createBubbleWindow() {
     if (bubbleWin && !bubbleWin.isDestroyed()) return
     bubbleWin = new BrowserWindow({
@@ -116,6 +150,7 @@ export function initBubble(hooks = {}) {
     } catch {}
     bubbleWin.setIgnoreMouseEvents(true, { forward: false })
     bubbleBelow = false
+    bubbleZoom = 1
     bubbleWin.loadFile(path.join(__dirname, '..', 'bubble.html')).catch((e) => log('bubble load: ' + e.message))
     bubbleWin.webContents.on('console-message', () => {})
   }
@@ -135,9 +170,25 @@ export function initBubble(hooks = {}) {
     } catch {}
   }
 
+  function syncBubbleSize() {
+    const scale = getBubbleScale()
+    bubbleW = Math.max(1, Math.round(bubbleBaseW * scale))
+    bubbleH = Math.max(1, Math.round(bubbleBaseH * scale))
+    if (bubbleWin && !bubbleWin.isDestroyed()) {
+      if (Math.abs(bubbleZoom - scale) > 0.001) {
+        try {
+          bubbleWin.webContents.setZoomFactor(scale)
+          bubbleZoom = scale
+        } catch {}
+      }
+    }
+    return scale
+  }
+
   function placeBubble() {
     const win = getPetWindow()
     if (!win || win.isDestroyed() || !bubbleWin || bubbleWin.isDestroyed()) return
+    const scale = syncBubbleSize()
     const pb = win.getBounds()
     const bb = bubbleWin.getBounds()
     const d = screen.getDisplayNearestPoint({ x: pb.x + Math.round(pb.width / 2), y: pb.y }).workArea
@@ -148,10 +199,12 @@ export function initBubble(hooks = {}) {
     }
     const anchorTop = Math.max(0, Math.min(0.5, Number(bubbleAnchor.top) || 0.04))
     let x = Math.round(pb.x + pb.width * bubbleAnchor.x - bubbleW / 2 + bubbleOffset.x)
-    const aboveY = Math.round(pb.y + pb.height * anchorTop - bubbleH - 12 + bubbleOffset.y) // 气泡底边离头顶留 12px
+    const gapAbove = Math.round(12 * scale)
+    const gapBelow = Math.round(10 * scale)
+    const aboveY = Math.round(pb.y + pb.height * anchorTop - bubbleH - gapAbove + bubbleOffset.y)
     // 上方放不下就改到脚下；此时气泡内容贴窗口顶部、尖角朝上
     const below = aboveY < d.y + 4
-    let y = below ? Math.round(pb.y + pb.height + 10 + bubbleOffset.y) : aboveY
+    let y = below ? Math.round(pb.y + pb.height + gapBelow + bubbleOffset.y) : aboveY
     // 任务控制气泡还在头顶时，普通气泡叠到它上方（放不下才尝试下方），保证两者都能看见。
     const compact = confirmBubble.isCompactActive() ? confirmBubble.getWindowBounds() : null
     if (compact) {
@@ -160,6 +213,7 @@ export function initBubble(hooks = {}) {
         height: bubbleH,
         compact,
         workArea: d,
+        gap: Math.round(8 * scale),
         petHeadTop: pb.y + pb.height * anchorTop,
         petBottom: pb.y + pb.height
       })
@@ -186,9 +240,15 @@ export function initBubble(hooks = {}) {
     }
   }
 
-  function showBubble(text, ms = 2600, silent = false, speechPriority = 1) {
+  function showBubble(
+    text,
+    ms = 2600,
+    silent = false,
+    speechPriority = 1,
+    talkAnimation = false
+  ) {
     if (!text) return
-    enqueueBubble({ text: String(text), ms, silent, speechPriority })
+    enqueueBubble({ text: String(text), ms, silent, speechPriority, talkAnimation })
   }
 
   /** 任务被停止时，丢掉尚未展示的旧进度气泡，避免停止后又显示“录屏中/开始操作”。 */
@@ -247,10 +307,18 @@ export function initBubble(hooks = {}) {
       const win = getPetWindow()
       if (!win || win.isDestroyed() || !win.isVisible()) return resolve()
       const text = item.text || ''
-      if (text && getTtsEnabled() && !item.silent) speakText(text, false, item.speechPriority || 1)
+      if (text && getTtsEnabled() && !item.silent) {
+        speakText(
+          text,
+          false,
+          item.speechPriority || 1,
+          item.talkAnimation === true
+        )
+      }
       const sticker = item.sticker || null
-      bubbleW = sticker ? 100 : BUBBLE_W
-      bubbleH = sticker ? 100 : bubbleTextHeight(text)
+      bubbleBaseW = sticker ? 100 : BUBBLE_W
+      bubbleBaseH = sticker ? 100 : bubbleTextHeight(text)
+      syncBubbleSize()
       const typeMs = sticker ? 0 : bubbleTypeMs(text)
       const seq = ++bubbleShowSeq
       log(sticker ? 'bubble sticker: ' + sticker.label : 'bubble: ' + text)
@@ -340,6 +408,7 @@ export function initBubble(hooks = {}) {
     createBubbleWindow,
     destroyBubbleWindow,
     placeBubble,
+    placeConfirm: confirmBubble.placeConfirm,
     applyBubbleOpacity,
     showBubble,
     showStickerBubble,
@@ -351,6 +420,10 @@ export function initBubble(hooks = {}) {
     getOpacity,
     setOffset,
     getOffset,
+    setSizeMode,
+    getSizeMode,
+    setSizePercent,
+    getSizePercent,
     setAutoAnchor,
     resetAutoAnchor,
     setManualAnchor

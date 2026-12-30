@@ -1,6 +1,8 @@
 import { ipcMain } from 'electron'
 import { bumpMood, touchCare, recordCare, nextTouchMoodGain } from '../stores/mood.mjs'
 
+const OFFLINE_CLICK_SEMANTIC = 'interaction.click'
+
 export function initInteraction(hooks = {}) {
   const {
     behaviorCtl,
@@ -13,16 +15,16 @@ export function initInteraction(hooks = {}) {
   } = hooks
 
   // 点击回应：多个可选，随机不重复（视频形象用；3D 由渲染层自己播 contact）
-  const CLICK_FACES = ['emote.happy', 'emote.shy', 'emote.excited', 'emote.laugh', 'emote.angry']
-  const CLICK_FACE_LABELS = {
-    'emote.happy': '开心地回应',
-    'emote.shy': '害羞地缩了一下',
-    'emote.excited': '开心地跳了一下',
-    'emote.laugh': '被逗得咯咯笑',
-    'emote.angry': '有点傲娇地生气'
-  }
   let lastInteractAt = 0
   let lastClickFace = ''
+
+  function clickCandidates() {
+    const skin = skinCtl.getCurrentSkin()
+    if (skin && skin.actions && skin.actions.core && Array.isArray(skin.actions.core.click)) {
+      return skin.actions.core.click.filter((sem) => behaviorCtl.hasAnim(sem))
+    }
+    return []
+  }
 
   function clickActionLabel(sem) {
     try {
@@ -35,7 +37,7 @@ export function initInteraction(hooks = {}) {
         if (cleaned) return cleaned
       }
     } catch {}
-    return CLICK_FACE_LABELS[sem] || ''
+    return ''
   }
 
   async function replyInteraction(kind, fallback, actionLabel = '') {
@@ -72,7 +74,7 @@ export function initInteraction(hooks = {}) {
 
   function playClickFace() {
     if (!skinCtl.getCurrentSkin() || skinCtl.getCurrentSkin().renderer !== 'sprite') return
-    const cands = CLICK_FACES.filter((s) => behaviorCtl.hasAnim(s))
+    const cands = clickCandidates()
     let pick = ''
     if (cands.length) {
       const pool = cands.filter((s) => s !== lastClickFace)
@@ -88,7 +90,7 @@ export function initInteraction(hooks = {}) {
     // 点击一定进聊天记录；没有互动模型或模型失败时用预设台词兜底。
     void replyInteraction(
       'click',
-      () => monologueCtl.maybeBubbleFor(pick || 'emote.happy', true),
+      () => monologueCtl.maybeBubbleFor(pick || OFFLINE_CLICK_SEMANTIC, true),
       actionLabel
     )
   }
@@ -119,11 +121,11 @@ export function initInteraction(hooks = {}) {
       playClickFace()
     } else {
       // 3D：contact 由渲染层自己播，这里补一句点击台词
-      const cands = CLICK_FACES.filter((s) => behaviorCtl.hasAnim(s))
-      const pick = cands.length ? cands[Math.floor(Math.random() * cands.length)] : 'emote.happy'
+      const cands = clickCandidates()
+      const pick = cands.length ? cands[Math.floor(Math.random() * cands.length)] : ''
       void replyInteraction(
         'click',
-        () => monologueCtl.maybeBubbleFor(pick, true),
+        () => monologueCtl.maybeBubbleFor(pick || OFFLINE_CLICK_SEMANTIC, true),
         clickActionLabel(pick)
       )
     }
@@ -131,6 +133,13 @@ export function initInteraction(hooks = {}) {
 
   ipcMain.on('pet:anim-busy', (_e, busy) => {
     behaviorCtl.setAnimBusy(busy)
+    if (
+      !busy &&
+      typeof behaviorCtl.setCurrentSem === 'function' &&
+      !(typeof behaviorCtl.isBehaviorSleeping === 'function' && behaviorCtl.isBehaviorSleeping())
+    ) {
+      behaviorCtl.setCurrentSem('state.idle')
+    }
   })
 
   ipcMain.on('pet:anchor', (_e, a) => {

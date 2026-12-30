@@ -49,4 +49,25 @@ describe('run record storage', () => {
       expect(fs.statSync(dir).isDirectory()).toBe(true)
     }
   })
+
+  it('stores action line generation calls in their own folder', () => {
+    const file = runMod.writeActionLinesRun({
+      skinId: 'demo',
+      skinName: '演示形象',
+      ok: true,
+      totalActions: 2,
+      generated: 2,
+      calls: [{ batch: 1, ok: true }]
+    })
+    expect(path.basename(file)).toBe('action-lines.json')
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'))
+    expect(data).toMatchObject({
+      kind: 'action-lines',
+      skinId: 'demo',
+      ok: true,
+      totalActions: 2,
+      generated: 2
+    })
+    expect(path.basename(path.dirname(file)).startsWith('action-lines-')).toBe(true)
+  })
 })

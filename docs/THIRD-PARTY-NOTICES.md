@@ -24,6 +24,7 @@
 | turndown | 7.2.5 | MIT | https://github.com/mixmark-io/turndown |
 | yaml | 2.9.1 | ISC | https://github.com/eemeli/yaml |
 | onnxruntime-node / onnxruntime-common | 1.30.0 | MIT | https://github.com/microsoft/onnxruntime |
+| lunar-javascript | 1.8.3 | MIT | https://github.com/6tail/lunar-javascript |
 
 Electron 发行版自带 Chromium、Node.js 及其他第三方组件的许可文件；安装包中的 Electron 资源目录会保留这些文件。
 
@@ -59,5 +60,6 @@ Electron 发行版自带 Chromium、Node.js 及其他第三方组件的许可文
 - `third-party/GPL-3.0.txt`：GNU GPL v3 文本（eSpeak NG 使用 GPL-3.0-or-later）。
 - `third-party/APACHE-2.0.txt`：Apache License 2.0 文本（RapidOCR 及其相关依赖）。
 - `third-party/FUNASR-MODEL-LICENSE.txt`：FunASR Model Open Source License Agreement v1.1（SenseVoiceSmall 模型权重）。
+- `third-party/LUNAR-JAVASCRIPT-LICENSE.txt`：lunar-javascript 的 MIT 许可文本（内置农历节日日期计算）。
 
 CC BY-NC-SA 4.0 全文见 https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans ，许可摘要见 https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans 。

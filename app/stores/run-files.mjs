@@ -36,6 +36,22 @@ export function writeMonologueRun(data) {
   }
 }
 
+export function writeActionLinesRun(data) {
+  try {
+    const dir = createRecordRunDir('action-lines', data.skinId || '')
+    const file = path.join(dir, 'action-lines.json')
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ version: 1, kind: 'action-lines', ...data }, null, 2) + '\n',
+      'utf8'
+    )
+    return file
+  } catch (e) {
+    log('write action lines run failed: ' + (e && e.message ? e.message : e))
+    return ''
+  }
+}
+
 export function writeDailySummaryRun(data) {
   try {
     const dir = createRecordRunDir('daily-summary', data.date || 'daily')

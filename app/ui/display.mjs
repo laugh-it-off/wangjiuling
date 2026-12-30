@@ -11,7 +11,9 @@ export function initDisplayControl(hooks = {}) {
     configPath = () => '',
     getWin = () => null,
     getSize = () => ({ width: 344, height: 400 }),
-    getScale = () => 0.8
+    getScale = () => 0.8,
+    getWindowAnchor = null,
+    getIdleFrameSize = null
   } = hooks
 
   function displays() {
@@ -145,19 +147,38 @@ export function initDisplayControl(hooks = {}) {
       return
     }
     const b = win.getBounds()
-    const { display } = displayFor(b)
+    // 固定透明画布下窗口本体可能比角色大，且允许贴边时超出屏幕；
+    // 位置落盘只记录待机可见范围，下次启动先按这个范围定位，再由渲染层按同一锚点扩成固定画布。
+    let saved = b
+    const anchor = getWindowAnchor ? getWindowAnchor() : null
+    const idle = getIdleFrameSize ? getIdleFrameSize() : null
+    if (anchor && idle && idle.width > 0 && idle.height > 0) {
+      const anchorScreen = {
+        x: b.x + b.width * anchor.x,
+        y: b.y + b.height * anchor.y
+      }
+      saved = {
+        x: Math.round(anchorScreen.x - idle.width / 2),
+        y: Math.round(anchorScreen.y - idle.height),
+        width: Math.round(idle.width),
+        height: Math.round(idle.height)
+      }
+    }
+    const { display } = displayFor(saved)
     const d = display || screen.getPrimaryDisplay()
     writeConfig({
       scale: getScale(),
       window: {
         displayId: String(d.id),
-        dx: b.x - (d.workArea.x + d.workArea.width - b.width),
-        dy: b.y - (d.workArea.y + d.workArea.height - b.height),
-        width: b.width,
-        height: b.height
+        dx: saved.x - (d.workArea.x + d.workArea.width - saved.width),
+        dy: saved.y - (d.workArea.y + d.workArea.height - saved.height),
+        width: saved.width,
+        height: saved.height
       }
     })
-    log(`save pos scale=${getScale()} size=${b.width}x${b.height} at ${b.x},${b.y} -> ${configPath()}`)
+    log(
+      `save pos scale=${getScale()} idle=${saved.width}x${saved.height} at ${saved.x},${saved.y} window=${b.width}x${b.height} at ${b.x},${b.y} -> ${configPath()}`
+    )
   }
 
   // 写盘节流：缩放时每 1% 触发一次，不节流会把磁盘拖死

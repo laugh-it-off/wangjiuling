@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const { apiMock } = vi.hoisted(() => ({
   apiMock: {
+    setBubbleSizeMode: vi.fn(),
+    setBubbleSize: vi.fn(),
     setActionFrequency: vi.fn(),
+    setSkin: vi.fn(),
+  pickSkinVideo: vi.fn(),
+  pickSkinVideos: vi.fn(),
+  generateSkinActionLines: vi.fn(),
+  getSkinActionLineJobs: vi.fn().mockResolvedValue({ ok: true, jobs: [] }),
+  ackSkinActionLineJob: vi.fn().mockResolvedValue({ ok: true }),
+    manageSkin: vi.fn(),
+    getSkinDetail: vi.fn(),
     getPersona: vi.fn().mockResolvedValue({
       ok: true,
       persona: { id: 'INTP', name: '王久灵' }
@@ -45,6 +55,8 @@ const state: any = {
 afterEach(() => {
   cleanup()
   apiMock.setActionFrequency.mockClear()
+  apiMock.setSkin.mockClear()
+  apiMock.manageSkin.mockClear()
 })
 
 describe('Settings action frequency', () => {
@@ -149,5 +161,228 @@ describe('Settings action frequency', () => {
     expect(
       screen.getByText('在线默认晓晓（需要联网）；断网时手动切「Huayan · 本地离线」。')
     ).toBeTruthy()
+  })
+
+  it('opens edit and delete from the skin right-click menu', async () => {
+    apiMock.getSkinDetail.mockResolvedValue({
+      ok: true,
+      skin: {
+        id: 'demo',
+        name: '演示形象',
+        renderer: 'sprite',
+        isBuiltin: true,
+        editable: false,
+        canDelete: true,
+        thumbnailSrc: ''
+      },
+      core: {
+        idle: [
+          {
+            semantic: 'state.idle',
+            file: 'actions/idle.webm',
+            label: '待机',
+            loop: true
+          }
+        ],
+        click: [],
+        mutter: [],
+        dragged: [],
+        sleep: []
+      },
+      customActions: [],
+      festivals: []
+    })
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [
+        {
+          id: 'demo',
+          name: '演示形象',
+          isBuiltin: false,
+          canDelete: true,
+          canRename: true
+        },
+        { id: 'other', name: '另一个形象', isBuiltin: false, canDelete: true }
+      ]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '演示形象' }))
+    expect(screen.getByRole('menuitem', { name: '编辑' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: '删除' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+    await waitFor(() => expect(apiMock.getSkinDetail).toHaveBeenCalledWith('demo'))
+    await waitFor(() =>
+      expect(document.querySelector('.skin-edit-modal h2')?.textContent).toBe('演示形象')
+    )
+  })
+
+  it('disables deleting when the skin cannot be deleted', () => {
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [{ id: 'demo', name: '演示形象', isBuiltin: false, canDelete: false }]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '演示形象' }))
+    expect(screen.getByRole('menuitem', { name: '删除' })).toHaveProperty('disabled', true)
+  })
+
+  it('does not request a reload when clicking the already selected skin', () => {
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [
+        { id: 'demo', name: '演示形象', isBuiltin: false, canDelete: true },
+        { id: 'other', name: '另一个形象', isBuiltin: false, canDelete: true }
+      ]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.click(screen.getByRole('button', { name: '演示形象' }))
+    expect(apiMock.setSkin).not.toHaveBeenCalled()
+  })
+
+  it('uses the project confirmation dialog before deleting a skin', async () => {
+    apiMock.manageSkin.mockResolvedValue({ ok: true })
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [
+        { id: 'demo', name: '演示形象', isBuiltin: false, canDelete: true },
+        { id: 'other', name: '另一个形象', isBuiltin: false, canDelete: true }
+      ]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '演示形象' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    const dialog = await screen.findByRole('dialog', { name: '删除形象' })
+    expect(within(dialog).getByText(/演示形象/)).toBeTruthy()
+    expect(apiMock.manageSkin).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除' }))
+    await waitFor(() =>
+      expect(apiMock.manageSkin).toHaveBeenCalledWith({
+        op: 'delete-skin',
+        skinId: 'demo'
+      })
+    )
+  })
+
+  it('renames a skin from the right-click menu', async () => {
+    apiMock.manageSkin.mockResolvedValue({ ok: true })
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [
+        { id: 'demo', name: '演示形象', isBuiltin: false, canDelete: true, canRename: true },
+        { id: 'other', name: '另一个形象', isBuiltin: false, canDelete: true, canRename: true }
+      ]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '演示形象' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }))
+    const dialog = await screen.findByRole('dialog', { name: '重命名形象' })
+    const input = within(dialog).getByRole('textbox')
+    fireEvent.change(input, { target: { value: '改名后的形象' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() =>
+      expect(apiMock.manageSkin).toHaveBeenCalledWith({
+        op: 'rename-skin',
+        skinId: 'demo',
+        name: '改名后的形象'
+      })
+    )
+  })
+
+  it('does not offer rename for the built-in default skin', () => {
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [
+        {
+          id: 'demo',
+          name: '王久灵',
+          isBuiltin: true,
+          canEdit: true,
+          canDelete: false,
+          canRename: false
+        }
+      ]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '王久灵' }))
+    expect(screen.queryByRole('menuitem', { name: '重命名' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '删除' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: '编辑' })).toBeTruthy()
+  })
+
+  it('does not open a context menu for the read-only built-in skin', () => {
+    const skinState: any = {
+      ...state,
+      skin: 'demo',
+      skins: [
+        {
+          id: 'demo',
+          name: '王久灵',
+          isBuiltin: true,
+          canEdit: false,
+          canDelete: false,
+          canRename: false
+        }
+      ]
+    }
+    render(createElement(Settings, { state: skinState, onRefresh: vi.fn() }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '王久灵' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('menuitem')).toBeNull()
+  })
+})
+
+describe('Settings bubble size', () => {
+  it('dims and disables manual size while following pet appearance', async () => {
+    render(createElement(Settings, { state, onRefresh: vi.fn() }))
+    const follow = screen.getByLabelText('气泡跟随外观大小') as HTMLInputElement
+    expect(follow.checked).toBe(true)
+    expect(screen.getByRole('button', { name: '恢复默认' })).toBeTruthy()
+    const field = screen.getByText('气泡大小').closest('.field') as HTMLElement
+    expect(field.classList.contains('field-disabled')).toBe(true)
+    expect((field.querySelector('input[type=range]') as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByText('跟随外观')).toBeTruthy()
+    const opacityField = screen.getByText('透明度').closest('.field') as HTMLElement
+    expect(
+      field.compareDocumentPosition(opacityField) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+
+    fireEvent.click(follow)
+    expect(apiMock.setBubbleSizeMode).toHaveBeenCalledWith('manual')
+    await waitFor(() => {
+      const manualField = screen.getByText('气泡大小').closest('.field') as HTMLElement
+      expect((manualField.querySelector('input[type=range]') as HTMLInputElement).disabled).toBe(
+        false
+      )
+    })
+    const slider = screen
+      .getByText('气泡大小')
+      .closest('.field')
+      ?.querySelector('input[type=range]') as HTMLInputElement
+    fireEvent.change(slider, { target: { value: '120' } })
+    expect(apiMock.setBubbleSize).toHaveBeenCalledWith(120)
+  })
+})
+
+describe('Settings behavior layout', () => {
+  it('puts active speaking and interaction options inside the behavior panel', () => {
+    render(createElement(Settings, { state, onRefresh: vi.fn() }))
+    const behavior = screen.getByText('行为').closest('.panel') as HTMLElement
+    expect(behavior.querySelector('h2 + .behavior-row')).toBeTruthy()
+    const row = within(behavior).getByText('点击/拖拽用模型').closest('.behavior-row') as HTMLElement
+    expect(row).toBeTruthy()
+    expect(within(row).getByText('表情包用模型')).toBeTruthy()
+    expect(within(behavior).queryByText(/失败自动回退预设台词/)).toBeNull()
+    expect(within(behavior).queryByText(/失败\/未开启时走关键词/)).toBeNull()
+    expect(within(behavior).getByText('主动说话')).toBeTruthy()
+    expect(within(behavior).getByText('现在说一句')).toBeTruthy()
+    const bubble = screen.getByText('气泡').closest('.panel') as HTMLElement
+    expect(within(bubble).queryByText('主动说话')).toBeNull()
   })
 })

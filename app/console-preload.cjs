@@ -25,8 +25,20 @@ contextBridge.exposeInMainWorld('consoleApi', {
   readRun: (name) => ipcRenderer.invoke('console:run:read', String(name)),
   setScale: (v) => ipcRenderer.send('scale:set', Number(v)),
   setSkin: (id) => ipcRenderer.send('skin:set', String(id)),
+  getSkinDetail: (skinId) => ipcRenderer.invoke('console:skins:detail', String(skinId || '')),
+  pickSkinVideo: () => ipcRenderer.invoke('console:skins:pick-video'),
+  pickSkinVideos: () => ipcRenderer.invoke('console:skins:pick-videos'),
+  generateSkinActionLines: (skinId) =>
+    ipcRenderer.invoke('console:skins:generate-action-lines', String(skinId || '')),
+  getSkinActionLineJobs: () => ipcRenderer.invoke('console:skins:action-lines-status'),
+  ackSkinActionLineJob: (skinId) =>
+    ipcRenderer.invoke('console:skins:action-lines-ack', String(skinId || '')),
+  manageSkin: (payload) =>
+    ipcRenderer.invoke('console:skins:manage', payload && typeof payload === 'object' ? payload : {}),
   setBubbleOpacity: (v) => ipcRenderer.send('bubble:set', Number(v)),
   setBubbleOffset: (o) => ipcRenderer.send('bubble:offset', o),
+  setBubbleSizeMode: (mode) => ipcRenderer.send('bubble:size-mode', String(mode || 'follow')),
+  setBubbleSize: (v) => ipcRenderer.send('bubble:size', Number(v)),
   resetBubble: () => ipcRenderer.send('bubble:reset'),
   setMonologue: (v) => ipcRenderer.send('monologue:set', String(v)),
   setSchedule: (patch) => ipcRenderer.invoke('console:schedule:set', patch && typeof patch === 'object' ? patch : {}),

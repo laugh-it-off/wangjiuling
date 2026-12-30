@@ -125,6 +125,8 @@ function sectionForPayloadRel(rel) {
   if (rel === 'permissions.json') return 'permissions'
   if (rel === 'memory.db') return 'memory'
   if (rel.startsWith('voice-messages/')) return 'memory'
+  if (rel === 'skin-action-state.json') return 'memory'
+  if (rel.startsWith('skins/')) return 'memory'
   for (const [section, dir] of Object.entries(DIRECTORY_SECTIONS)) {
     if (rel.startsWith(dir + '/')) return section
   }
@@ -688,7 +690,9 @@ function backupPathList(section) {
   if (section === 'memory') {
     return [
       ...MEMORY_SIDECARS.map((name) => ({ rel: name, kind: 'file' })),
-      { rel: 'voice-messages', kind: 'dir' }
+      { rel: 'voice-messages', kind: 'dir' },
+      { rel: 'skins', kind: 'dir' },
+      { rel: 'skin-action-state.json', kind: 'file' }
     ]
   }
   if (section === 'apiKeys') return []
@@ -757,6 +761,10 @@ function applySections(dataDir, stageDir, sections) {
       copyFileIfExists(path.join(payloadDir, 'memory.db'), path.join(dataDir, 'memory.db'))
       removePath(path.join(dataDir, 'voice-messages'))
       copyDirectory(path.join(payloadDir, 'voice-messages'), path.join(dataDir, 'voice-messages'))
+      removePath(path.join(dataDir, 'skins'))
+      copyDirectory(path.join(payloadDir, 'skins'), path.join(dataDir, 'skins'))
+      removePath(path.join(dataDir, 'skin-action-state.json'))
+      copyFileIfExists(path.join(payloadDir, 'skin-action-state.json'), path.join(dataDir, 'skin-action-state.json'))
       continue
     }
     if (section === 'apiKeys') continue
@@ -876,6 +884,8 @@ export function exportPersonalData({
     if (selected.has('memory')) {
       snapshotSqlite(path.join(dataDir, 'memory.db'), path.join(payloadDir, 'memory.db'))
       copyDirectory(path.join(dataDir, 'voice-messages'), path.join(payloadDir, 'voice-messages'))
+      copyDirectory(path.join(dataDir, 'skins'), path.join(payloadDir, 'skins'))
+      copyFileIfExists(path.join(dataDir, 'skin-action-state.json'), path.join(payloadDir, 'skin-action-state.json'))
     }
     if (selected.has('knowledge')) {
       const source = path.join(dataDir, 'knowledge')

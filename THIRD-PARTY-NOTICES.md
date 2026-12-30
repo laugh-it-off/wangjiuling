@@ -36,6 +36,16 @@ SOFTWARE.
 
 本仓库不提交 `node_modules/`。运行 `npm install` 后，各 npm 包会随包保留自己的 LICENSE/NOTICE 文件。主要运行时依赖包括 Electron、React、pdfjs-dist、rapidocr-node、sherpa-onnx-node（Apache-2.0）及其 Windows 原生包、@napi-rs/canvas 等，具体版本见 `package-lock.json`。以各包自身的许可为准。
 
+其中用于内置节日日历的 `lunar-javascript` 为 MIT：
+
+Copyright (c) 2018 6tail
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## 可选外部组件（本仓库不包含）
 
 以下组件用于本地 OCR、离线语音和本地语音识别，不在本仓库中分发，需要从上游获取并按各自许可使用：

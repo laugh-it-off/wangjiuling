@@ -12,14 +12,6 @@
       "file": "webm/待机呼吸休闲.webm",
       "loop": true
     },
-    "emote.happy": {
-      "file": "webm/点击回应-推眼镜浅笑.webm",
-      "loop": false
-    },
-    "emote.shy": {
-      "file": "webm/点击回应-别头发害羞.webm",
-      "loop": false
-    },
     "emote.mutter": {
       "file": "webm/碎碎念-对屏碎碎念.webm",
       "loop": false

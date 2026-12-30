@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 
 export default function ImageZoom({ url, onClose }: { url: string; onClose: () => void }) {
   const [zoom, setZoom] = useState(1)
@@ -7,21 +8,18 @@ export default function ImageZoom({ url, onClose }: { url: string; onClose: () =
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
   const moved = useRef(false)
 
+  useEscapeKey(true, onClose)
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       setZoom((z) => Math.max(0.2, Math.min(8, z * (e.deltaY < 0 ? 1.15 : 0.87))))
     }
-    window.addEventListener('keydown', onKey)
     window.addEventListener('wheel', onWheel, { passive: false })
     return () => {
-      window.removeEventListener('keydown', onKey)
       window.removeEventListener('wheel', onWheel)
     }
-  }, [onClose])
+  }, [])
 
   return (
     <>

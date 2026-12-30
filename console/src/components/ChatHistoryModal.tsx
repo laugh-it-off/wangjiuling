@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ChatHistoryItem } from '../api'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 
 const PAGE_SIZE = 30
 const SEARCH_DEBOUNCE_MS = 250
@@ -138,16 +139,7 @@ export default function ChatHistoryModal({
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) void loadMore()
   }
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  useEscapeKey(open, onClose)
 
   if (!open) return null
 

@@ -18,6 +18,7 @@ export function initConfirmBubble(hooks = {}) {
     getAnchor = () => ({ x: 0.5, top: 0.04 }),
     getOffset = () => ({ x: 0, y: 0 }),
     getOpacity = () => 0.3,
+    getBubbleScale = () => 1,
     beforeShow = () => {}
   } = hooks
 
@@ -25,6 +26,9 @@ export function initConfirmBubble(hooks = {}) {
   let confirmBelow = false
   let confirmH = CONFIRM_H
   let confirmW = CONFIRM_W
+  let confirmBaseH = CONFIRM_H
+  let confirmBaseW = CONFIRM_W
+  let confirmZoom = 1
   let confirmFollowTimer = null
   let confirmCurrent = null
 
@@ -54,6 +58,7 @@ export function initConfirmBubble(hooks = {}) {
     try {
       confirmWin.setAlwaysOnTop(true, 'screen-saver')
     } catch {}
+    confirmZoom = 1
     confirmWin.loadFile(path.join(__dirname, '..', 'confirm-bubble.html')).catch((e) => log('confirm bubble load: ' + e.message))
     confirmWin.webContents.on('console-message', () => {})
     return confirmWin
@@ -70,15 +75,26 @@ export function initConfirmBubble(hooks = {}) {
   function placeConfirm() {
     const win = getPetWindow()
     if (!win || win.isDestroyed() || !confirmWin || confirmWin.isDestroyed()) return
+    const scale = Math.max(0.2, Math.min(2, Number(getBubbleScale()) || 1))
+    confirmW = Math.max(1, Math.round(confirmBaseW * scale))
+    confirmH = Math.max(1, Math.round(confirmBaseH * scale))
+    if (Math.abs(confirmZoom - scale) > 0.001) {
+      try {
+        confirmWin.webContents.setZoomFactor(scale)
+        confirmZoom = scale
+      } catch {}
+    }
     const pb = win.getBounds()
     const d = screen.getDisplayNearestPoint({ x: pb.x + Math.round(pb.width / 2), y: pb.y }).workArea
     const anchor = getAnchor() || {}
     const offset = getOffset() || {}
     const anchorTop = Math.max(0, Math.min(0.5, Number(anchor.top) || 0.04))
     let x = Math.round(pb.x + pb.width * (Number(anchor.x) || 0.5) - confirmW / 2 + (Number(offset.x) || 0))
-    const aboveY = Math.round(pb.y + pb.height * anchorTop - confirmH - 12 + (Number(offset.y) || 0))
+    const gapAbove = Math.round(12 * scale)
+    const gapBelow = Math.round(10 * scale)
+    const aboveY = Math.round(pb.y + pb.height * anchorTop - confirmH - gapAbove + (Number(offset.y) || 0))
     const below = aboveY < d.y + 4
-    let y = below ? Math.round(pb.y + pb.height + 10 + (Number(offset.y) || 0)) : aboveY
+    let y = below ? Math.round(pb.y + pb.height + gapBelow + (Number(offset.y) || 0)) : aboveY
     x = Math.max(d.x + 4, Math.min(d.x + d.width - confirmW - 4, x))
     y = Math.max(d.y + 4, Math.min(y, d.y + d.height - confirmH - 4))
     if (below !== confirmBelow) {
@@ -164,13 +180,13 @@ export function initConfirmBubble(hooks = {}) {
         if (!confirmCurrent || confirmCurrent.id !== id || !win || win.isDestroyed()) return
         const noteText = String(req.note || '')
         const input = req.input && typeof req.input === 'object' ? req.input : req.input ? {} : null
-        confirmW = input
+        confirmBaseW = input
           ? CONFIRM_W
           : req.compact
             ? Math.max(176, Math.min(320, noteText ? noteText.length * 12 + 48 : 176))
             : CONFIRM_W
-        if (input) confirmH = Math.max(confirmH, 160)
-        else if (req.compact) confirmH = Math.max(confirmH, 84)
+        if (input) confirmBaseH = Math.max(confirmBaseH, 160)
+        else if (req.compact) confirmBaseH = Math.max(confirmBaseH, 84)
         placeConfirm()
         try {
           win.setFocusable(!!input)
@@ -188,7 +204,7 @@ export function initConfirmBubble(hooks = {}) {
         }
         const showNow = (measured) => {
           if (!confirmCurrent || confirmCurrent.id !== id || !win || win.isDestroyed()) return
-          confirmH = Math.max(
+          confirmBaseH = Math.max(
             input ? 160 : req.compact ? 52 : 120,
             Math.min(640, Number(measured) || CONFIRM_H)
           )
@@ -266,6 +282,7 @@ export function initConfirmBubble(hooks = {}) {
     hideConfirm,
     hideIdleWindow,
     applyOpacity,
+    placeConfirm,
     isPointInside,
     isActive: () => !!confirmCurrent,
     isBlocking: () => !!(confirmCurrent && !confirmCurrent.compact),

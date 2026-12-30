@@ -81,6 +81,15 @@ function makeSource(root: string) {
   json(path.join(data, 'app-catalog', 'apps.json'), { apps: [] })
   json(path.join(data, 'runs', 'task-1', 'task.json'), { ok: true })
   json(path.join(data, 'logs', 'p0.log'), { notJson: true })
+  json(path.join(data, 'skins', 'demo', 'skin.json'), {
+    name: '演示形象',
+    renderer: 'sprite'
+  })
+  fs.writeFileSync(path.join(data, 'skins', 'demo', 'idle.webm'), 'demo-action')
+  json(path.join(data, 'skin-action-state.json'), {
+    version: 1,
+    fired: { 'demo:custom.moon:mid-autumn:2026-09-25': 123 }
+  })
   makeSqlite(path.join(data, 'memory.db'), ['memory-one', 'memory-two'])
   makeSqlite(path.join(data, 'knowledge', 'knowledge.db'), ['doc-one'])
   fs.mkdirSync(path.join(data, 'knowledge', 'documents', 'kb-1'), { recursive: true })
@@ -149,6 +158,8 @@ describe('personal data export/import', () => {
     expect(zip.getEntry('payload/persona/INTP/card.json')).toBeTruthy()
     expect(zip.getEntry('payload/stickers/dafeiyu/pack.json')).toBeTruthy()
     expect(zip.getEntry('payload/memory.db')).toBeTruthy()
+    expect(zip.getEntry('payload/skins/demo/idle.webm')).toBeTruthy()
+    expect(zip.getEntry('payload/skin-action-state.json')).toBeTruthy()
     expect(zip.getEntry('payload/knowledge/knowledge.db')).toBeTruthy()
     expect(zip.getEntry('payload/runs/task-1/task.json')).toBeNull()
     expect(zip.getEntry('payload/logs/p0.log')).toBeNull()
@@ -236,6 +247,8 @@ describe('personal data export/import', () => {
     json(path.join(target, 'app-catalog', 'apps.json'), { keep: true })
     json(path.join(target, 'logs', 'p0.log'), { keep: true })
     json(path.join(target, 'persona', 'old', 'card.json'), { keep: true })
+    json(path.join(target, 'skins', 'old', 'skin.json'), { old: true })
+    json(path.join(target, 'skin-action-state.json'), { old: true })
     makeSqlite(path.join(target, 'memory.db'), ['old-memory'])
 
     const targetCodec = makeCodec('target:')
@@ -275,6 +288,12 @@ describe('personal data export/import', () => {
     const rows = memory.prepare('SELECT text FROM notes ORDER BY id').all() as Array<{ text: string }>
     memory.close()
     expect(rows.map((row) => row.text)).toEqual(['memory-one', 'memory-two'])
+    expect(fs.existsSync(path.join(target, 'skins', 'demo', 'idle.webm'))).toBe(true)
+    expect(fs.existsSync(path.join(target, 'skins', 'old'))).toBe(false)
+    expect(JSON.parse(fs.readFileSync(path.join(target, 'skin-action-state.json'), 'utf8'))).toEqual({
+      version: 1,
+      fired: { 'demo:custom.moon:mid-autumn:2026-09-25': 123 }
+    })
     expect(fs.existsSync(path.join(target, 'pending-import.json'))).toBe(false)
   })
 

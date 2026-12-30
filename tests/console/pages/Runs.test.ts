@@ -156,6 +156,29 @@ describe('run model call usage', () => {
     expect(calls[0].completionTokens).toBe(20)
   })
 
+  it('shows every action-line batch call with its prompt and response', () => {
+    const calls = learnModelCalls({
+      kind: 'action-lines',
+      skinName: '演示形象',
+      modelLabel: '测试模型',
+      calls: [
+        {
+          batch: 1,
+          attempt: 1,
+          modelLabel: '测试模型',
+          prompt: { system: '系统提示', user: '动作列表' },
+          response: '{"lines":[]}',
+          usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
+          latencyMs: 800
+        }
+      ]
+    } as any)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].stage).toContain('动作台词')
+    expect(calls[0].messages?.map((m) => m.content)).toEqual(['系统提示', '动作列表'])
+    expect(calls[0].response?.content).toContain('lines')
+  })
+
   it('reads cache hit tokens for a monologue record', () => {
     const calls = learnModelCalls({
       kind: 'monologue',

@@ -187,7 +187,13 @@ export function modelCallLayout(usage: {
 }
 
 interface LearnSummaryRecord {
-  kind: 'learn-summary' | 'learn-repair' | 'monologue' | 'daily-summary' | 'memory-consolidate'
+  kind:
+    | 'learn-summary'
+    | 'learn-repair'
+    | 'monologue'
+    | 'action-lines'
+    | 'daily-summary'
+    | 'memory-consolidate'
   name?: string
   goal?: string
   ok?: boolean
@@ -225,6 +231,28 @@ interface LearnSummaryRecord {
     content?: string
     error?: string
   }>
+  skinId?: string
+  skinName?: string
+  totalActions?: number
+  generated?: number
+  missing?: number
+  calls?: Array<{
+    batch?: number
+    round?: number
+    attempt?: number
+    actions?: number
+    modelLabel?: string
+    model?: string
+    latencyMs?: number | null
+    durationMs?: number
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null
+    attempts?: unknown[] | null
+    prompt?: unknown
+    response?: string
+    raw?: string
+    error?: string
+    offline?: boolean
+  }>
 }
 
 function isLearnSummary(v: unknown): v is LearnSummaryRecord {
@@ -233,6 +261,7 @@ function isLearnSummary(v: unknown): v is LearnSummaryRecord {
     kind === 'learn-summary' ||
     kind === 'learn-repair' ||
     kind === 'monologue' ||
+    kind === 'action-lines' ||
     kind === 'daily-summary' ||
     kind === 'memory-consolidate'
   )
@@ -257,6 +286,27 @@ function learnPromptMessages(prompt: unknown): Array<{ role: string; content: st
 /** 学习/修复/主动说话/记忆整理/每日摘要记录只有单次模型摘要；按聊天页同款调用卡片展示。 */
 export function learnModelCalls(record: LearnSummaryRecord | null): ModelDebugCall[] {
   if (!record) return []
+  if (record.kind === 'action-lines' && Array.isArray(record.calls) && record.calls.length) {
+    return record.calls.map((call) => ({
+      stage: `动作台词${call.batch ? ` · 第 ${call.batch} 批` : ''}${
+        call.attempt && call.attempt > 1 ? ` · 第 ${call.attempt} 次尝试` : ''
+      }`,
+      modelLabel: call.modelLabel || record.modelLabel || record.model || record.modelName || '',
+      model: call.model || record.model || '',
+      messages: learnPromptMessages(call.prompt),
+      promptTokens: call.usage?.prompt_tokens ?? null,
+      completionTokens: call.usage?.completion_tokens ?? null,
+      latencyMs: call.latencyMs ?? call.durationMs ?? null,
+      response: {
+        content: call.response || call.raw || '',
+        toolCalls: [],
+        usage: call.usage || null,
+        attempts: call.attempts || []
+      },
+      error: call.error || '',
+      offline: !!call.offline
+    }))
+  }
   if (record.kind === 'learn-summary' && Array.isArray(record.attempts) && record.attempts.length) {
     return record.attempts.map((a) => ({
       stage: 'learn-summary',
@@ -295,6 +345,7 @@ export function learnModelCalls(record: LearnSummaryRecord | null): ModelDebugCa
 function learnRecordLabel(kind: LearnSummaryRecord['kind']): string {
   if (kind === 'learn-repair') return '历史技能修复'
   if (kind === 'monologue') return '主动说话'
+  if (kind === 'action-lines') return '动作台词生成'
   if (kind === 'daily-summary') return '每日摘要'
   if (kind === 'memory-consolidate') return '记忆整理'
   return '历史学习总结'
@@ -302,6 +353,11 @@ function learnRecordLabel(kind: LearnSummaryRecord['kind']): string {
 
 function learnRecordSummary(record: LearnSummaryRecord): string {
   if (record.kind === 'monologue') return `生成文本：${record.text || '—'}`
+  if (record.kind === 'action-lines') {
+    return `动作台词${record.skinName ? `（${record.skinName}）` : ''}：生成 ${record.generated ?? 0}/${
+      record.totalActions ?? 0
+    } 个动作`
+  }
   if (record.kind === 'daily-summary') {
     return `摘要${record.date ? `（${record.date}）` : ''}：${record.summary || '—'}`
   }
@@ -360,6 +416,7 @@ function runTypeLabel(run: RunFile): string {
   if (run.runType === 'learn-summary') return '历史学习总结'
   if (run.runType === 'learn-repair') return '历史技能修复'
   if (run.runType === 'monologue') return '主动说话'
+  if (run.runType === 'action-lines') return '动作台词'
   if (run.runType === 'daily-summary') return '每日摘要'
   if (run.runType === 'memory-consolidate') return '记忆整理'
   if (run.runType === 'image') return '图片'
@@ -507,6 +564,7 @@ const FILTERS: Array<[string, string]> = [
   ['learn', '历史学习与修复'],
   ['memory', '记忆与摘要'],
   ['monologue', '主动说话'],
+  ['action-lines', '动作台词'],
   ['other', '其他']
 ]
 
@@ -735,7 +793,9 @@ export default function Runs() {
           <RefreshButton onClick={() => void load()} />
         </div>
       </header>
-      <p className="page-desc">每次任务、主动说话、记忆整理和每日摘要各一条记录</p>
+      <p className="page-desc">
+        每次任务、主动说话、动作台词生成、记忆整理和每日摘要各一条记录
+      </p>
 
       {error && <div className="error">{error}</div>}
       <div className="runs-layout">

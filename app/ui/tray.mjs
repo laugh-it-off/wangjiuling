@@ -3,6 +3,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const MAX_SKIN_MENU_CHARS = 14
+
+export function skinMenuLabel(name) {
+  const chars = Array.from(String(name || '').trim().replace(/\s+/g, ' '))
+  if (chars.length <= MAX_SKIN_MENU_CHARS) return chars.join('')
+  return chars.slice(0, MAX_SKIN_MENU_CHARS).join('') + '…'
+}
 
 export function initTray(hooks = {}) {
   const {
@@ -43,10 +50,13 @@ export function initTray(hooks = {}) {
     const currentSkin = getCurrentSkin()
     const skinItems = skins.length
       ? skins.map((s) => ({
-          label: s.name,
+          label: skinMenuLabel(s.name || s.id),
           type: 'radio',
           checked: !!currentSkin && s.id === currentSkin.id,
-          click: () => switchSkin(s.id)
+          click: () => {
+            if (currentSkin && s.id === currentSkin.id) return
+            switchSkin(s.id)
+          }
         }))
       : [{ label: '（没有形象包）', enabled: false }]
 

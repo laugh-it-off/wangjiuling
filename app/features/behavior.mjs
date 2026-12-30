@@ -1,9 +1,10 @@
-import { screen } from 'electron'
 import { mood } from '../stores/mood.mjs'
 import { currentPhase } from '../stores/schedule.mjs'
 import { actionBaseDelayBounds, clampActionDelay } from '../core/action-frequency.mjs'
-
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms))
+import {
+  getActiveFestivals as defaultGetActiveFestivals,
+  localDateKey as defaultLocalDateKey
+} from '../core/festival-calendar.mjs'
 
 export function initBehavior(hooks = {}) {
   const {
@@ -14,10 +15,15 @@ export function initBehavior(hooks = {}) {
     maybeBubbleFor = () => {},
     getActionFrequency = () => 1,
     isUserDragging = () => false,
-    onSleepChange = () => {}
+    onSleepChange = () => {},
+    festivalState = null,
+    getActiveFestivals = defaultGetActiveFestivals,
+    localDateKey = defaultLocalDateKey
   } = hooks
 
   let behaviorSleeping = false // 供 moodTick 用
+  let speaking = false
+  let speakingSem = ''
   let sleepStartedAt = 0
   let sleepKind = null // night | nap，决定回精力速度和自然醒时间
   let sleepReason = null // schedule-night | schedule-nap | manual | low
@@ -40,64 +46,8 @@ const behavior = {
   sleepBlockedUntil: 0 // 刚被点醒后 5 分钟内不再自动睡，避免"醒了又倒"
 }
 
-// 行为池：权重 × 心情偏置 × 亲密度（社交动作）× 冷却；只挑"当前形象真的能播"的语义
-// moodBias > 0：心情越高越爱做；< 0：心情越低越容易做
-// 点击回应、拖拽反馈、碰撞回应由交互或预览触发，不放进自主动作池
-const ACTION_POOL = [
-  { sem: 'emote.think', weight: 3, minEnergy: 12, moodBias: 0 },
-  { sem: 'state.walk', weight: 3, minEnergy: 25, moodBias: 0, move: true },
-  { sem: 'emote.play', weight: 2, minEnergy: 35, moodBias: 0.6, social: true },
-  { sem: 'emote.eat', weight: 1, minEnergy: 20, moodBias: 0.2 },
-  { sem: 'emote.work', weight: 1, minEnergy: 50, moodBias: 0 },
-  // 扩充（2026-12-09）：让自主动作更丰富，缺哪个自动跳过
-  { sem: 'emote.stretch', weight: 2, minEnergy: 20, moodBias: 0.15 },
-  { sem: 'emote.yawn', weight: 2, minEnergy: 8, moodBias: -0.6 },
-  // emote.mutter 由主动说话模块触发，不放进自主动作池，避免和碎碎念抢动作
-  { sem: 'emote.dance', weight: 2, minEnergy: 30, moodBias: 0.6, social: true },
-  { sem: 'emote.spin', weight: 1, minEnergy: 25, moodBias: 0.4 },
-  { sem: 'emote.magic', weight: 1, minEnergy: 30, moodBias: 0.3 },
-  { sem: 'emote.cat', weight: 1, minEnergy: 30, moodBias: 0.4, social: true },
-  { sem: 'emote.mirror', weight: 1, minEnergy: 20, moodBias: 0.3, social: true },
-  { sem: 'emote.hum', weight: 1, minEnergy: 20, moodBias: 0.2 },
-  { sem: 'emote.bubble', weight: 1, minEnergy: 20, moodBias: 0 },
-  { sem: 'emote.snack', weight: 1, minEnergy: 15, moodBias: 0.2 },
-  { sem: 'emote.game', weight: 1, minEnergy: 35, moodBias: 0.3 },
-  { sem: 'emote.fireworks', weight: 1, minEnergy: 40, moodBias: 0.5 },
-  { sem: 'emote.kite', weight: 1, minEnergy: 40, moodBias: 0.4 },
-  { sem: 'emote.work.tired', weight: 1, minEnergy: 10, moodBias: -0.6 },
-  // 视频形象剩余动作：低权重补全，避免总是那几个
-  { sem: 'emote.dance.cute', weight: 1, minEnergy: 30, moodBias: 0.35 },
-  { sem: 'emote.dance.swing', weight: 1, minEnergy: 30, moodBias: 0.35 },
-  { sem: 'emote.startle', weight: 1, minEnergy: 25, moodBias: 0.1 },
-  { sem: 'emote.squat', weight: 1, minEnergy: 18, moodBias: 0.15 },
-  { sem: 'emote.knock', weight: 1, minEnergy: 20, moodBias: 0.2 },
-  { sem: 'emote.jump', weight: 1, minEnergy: 35, moodBias: 0.35 },
-  { sem: 'emote.chess', weight: 1, minEnergy: 28, moodBias: 0.2 },
-  { sem: 'emote.summon', weight: 1, minEnergy: 30, moodBias: 0.3 },
-  { sem: 'emote.whale', weight: 1, minEnergy: 35, moodBias: 0.35 },
-  { sem: 'emote.violin', weight: 1, minEnergy: 25, moodBias: 0.25 },
-  { sem: 'emote.flute', weight: 1, minEnergy: 20, moodBias: 0.2 },
-  { sem: 'emote.rich', weight: 1, minEnergy: 35, moodBias: 0.4 },
-  { sem: 'emote.poor', weight: 1, minEnergy: 20, moodBias: -0.3 },
-  { sem: 'emote.count', weight: 1, minEnergy: 20, moodBias: 0.2 },
-  { sem: 'emote.work.busy', weight: 1, minEnergy: 45, moodBias: 0 },
-  { sem: 'emote.work.celebrate', weight: 1, minEnergy: 30, moodBias: 0.4 },
-  { sem: 'emote.write', weight: 1, minEnergy: 25, moodBias: 0.1 },
-  { sem: 'emote.snowman', weight: 1, minEnergy: 25, moodBias: 0.3 },
-  { sem: 'emote.brush', weight: 1, minEnergy: 18, moodBias: 0.2 },
-  { sem: 'emote.crab', weight: 1, minEnergy: 20, moodBias: 0.25 },
-  { sem: 'emote.walk.fast', weight: 1, minEnergy: 35, moodBias: 0.3 }
-]
-
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms))
-
 function hasAnim(sem) {
   return !!(getCurrentSkin() && getCurrentSkin().anims && getCurrentSkin().anims[sem])
-}
-
-function petFace(deg) {
-  const win = getWin()
-  if (win && !win.isDestroyed()) win.webContents.send('pet:do', { op: 'face', deg })
 }
 
 let currentSem = 'state.idle'
@@ -105,6 +55,9 @@ let currentSem = 'state.idle'
 function petPlay(sem, opts = {}) {
   const win = getWin()
   currentSem = sem
+  // 任何新的手动/状态播放都要让上一条自主动作的兜底回 idle 定时器失效。
+  // 否则动作结束后再被拖起来，旧定时器会在拖拽中途把“被拖起”动画顶回 idle。
+  behavior.actionToken = (behavior.actionToken || 0) + 1
   const wasSleeping = behaviorSleeping
   // 睡着时也要告诉调度器"在睡"，否则自主动作会把它顶掉。
   if (sem === 'state.sleep' || sem === 'state.sleep.start') {
@@ -158,7 +111,7 @@ function petPlay(sem, opts = {}) {
 }
 function pickAction() {
   const now = Date.now()
-  const cands = ACTION_POOL.filter(
+  const cands = customAutoCandidates().filter(
     (a) => hasAnim(a.sem) && mood.energy >= a.minEnergy && now - (behavior.cooldown.get(a.sem) || 0) > ACTION_COOLDOWN
   )
   if (!cands.length) return null
@@ -179,6 +132,72 @@ function pickAction() {
   return items[items.length - 1].a
 }
 
+function startSpeaking() {
+  if (speaking || behaviorSleeping || isUserDragging()) return
+  if (behavior.animBusy && currentSem !== 'emote.mutter') return
+  if (!hasAnim('emote.mutter')) return
+  speaking = true
+  speakingSem = 'emote.mutter'
+  petPlay('emote.mutter', { loop: true, hold: true, silentBubble: true })
+}
+
+function stopSpeaking() {
+  if (!speaking) return
+  speaking = false
+  const sem = speakingSem
+  speakingSem = ''
+  if (sem && currentSem === sem) {
+    petPlay('state.idle', { silentBubble: true })
+    behavior.nextAt = Date.now() + 15000
+  }
+}
+
+function setAnimBusy(value) {
+  behavior.animBusy = !!value
+  if (!waking) return
+  if (value) wakeSawBusy = true
+  else if (wakeSawBusy) finishWaking()
+}
+
+function customAutoCandidates() {
+  const skin = getCurrentSkin()
+  const list = skin && skin.actions && Array.isArray(skin.actions.customActions) ? skin.actions.customActions : []
+  const out = []
+  for (const action of list) {
+    if (!action || action.enabled === false) continue
+    for (const trigger of action.autoTriggers || []) {
+      out.push({
+        sem: action.semantic,
+        weight: trigger.weight,
+        minEnergy: trigger.minEnergy,
+        moodBias: trigger.moodBias,
+        social: trigger.social === true
+      })
+    }
+  }
+  return out
+}
+
+function pickFestivalAction(now) {
+  if (!festivalState || typeof festivalState.hasFired !== 'function') return null
+  const skin = getCurrentSkin()
+  const list = skin && skin.actions && Array.isArray(skin.actions.customActions) ? skin.actions.customActions : []
+  if (!list.length) return null
+  const active = new Map(getActiveFestivals(new Date(now)).map((festival) => [festival.id, festival]))
+  if (!active.size) return null
+  const dateKey = localDateKey(new Date(now))
+  for (const action of list) {
+    if (!action || action.enabled === false || !hasAnim(action.semantic)) continue
+    for (const trigger of action.festivalTriggers || []) {
+      if (!active.has(trigger.holiday)) continue
+      const key = `${skin.id || ''}:${action.semantic}:${trigger.holiday}:${dateKey}`
+      if (festivalState.hasFired(key)) continue
+      return { sem: action.semantic, name: action.name || action.semantic, key }
+    }
+  }
+  return null
+}
+
 // 下一段自主动作的间隔：精力越低越慢；心情好略快，亲密高略黏人
 function nextActionDelay() {
   const e = mood.energy
@@ -197,62 +216,6 @@ function rescheduleNextAction() {
   log(`behavior: frequency changed, next action in ${Math.round(delay / 1000)}s`)
 }
 
-// 在当前屏幕工作区内左右走一小段（不出边界）
-async function wander(legs = 1) {
-  const win = getWin()
-  if (!win || win.isDestroyed()) return
-  // 视频形象是"正面朝前跑"，移动窗口看着像横着滑；只让它原地跑
-  if (getCurrentSkin() && getCurrentSkin().renderer === 'sprite') return
-
-  const total = Math.max(1, Math.min(4, legs))
-  let prevDir = 0
-  for (let leg = 0; leg < total; leg++) {
-    if (!win || win.isDestroyed() || behavior.busy || behavior.sleeping) break
-    const b = win.getBounds()
-    const d = screen.getDisplayNearestPoint({ x: b.x, y: b.y }).workArea
-    const minX = d.x + 4
-    const maxX = d.x + d.width - b.width - 4
-    if (maxX - minX < 40) break // 屏幕太窄，别硬走
-
-    // 第一段随机方向；后续段强制反向（真正来回踱步）；贴边则朝里走
-    let dir = 0
-    if (leg === 0) dir = Math.random() < 0.5 ? -1 : 1
-    else dir = -prevDir
-    const cur = Math.round(b.x)
-    if (cur <= minX + 8) dir = 1
-    else if (cur >= maxX - 8) dir = -1
-    prevDir = dir
-
-    // 转身：模型 yaw ±90° 朝行走方向
-    petFace(dir > 0 ? 90 : -90)
-    await sleepMs(450)
-    // 每段都确认在播 walk：之前若有 idle/别的动作抢过，这里切回来（不走气泡，避免刷屏）
-    try {
-      if (win && !win.isDestroyed()) win.webContents.send('pet:do', { op: 'play', semantic: 'state.walk' })
-    } catch {}
-
-    const room = dir > 0 ? maxX - b.x : b.x - minX
-    const want = 80 + Math.round(Math.random() * 80)
-    const dist = Math.max(24, Math.min(room, want))
-    const target = b.x + dir * dist
-    const steps = Math.max(10, Math.round(dist / 4))
-    const dx = (target - b.x) / steps
-    for (let i = 0; i < steps; i++) {
-      if (!win || win.isDestroyed() || behavior.busy || behavior.sleeping) break
-      const nb = win.getBounds()
-      win.setBounds({ x: Math.round(nb.x + dx), y: nb.y, width: nb.width, height: nb.height }, false)
-      await sleepMs(45)
-    }
-    // 走到边界就转向另一边，形成"巡逻折返"
-    if (leg < total - 1) await sleepMs(420)
-  }
-
-  // 结束：转回正面并立刻回待机（否则 walk 会一直播到 8 秒超时，看着像"面朝你原地走"）
-  // 如果中途已经睡着，别再用 idle 把睡眠顶掉
-  petFace(0)
-  await sleepMs(140)
-  if (!behavior.sleeping) petPlay('state.idle')
-}
 function togglePetSleep() {
   if (behavior.sleeping || behaviorSleeping || currentSem === 'state.sleep' || currentSem === 'state.sleep.start') {
     wakeUp()
@@ -331,6 +294,30 @@ function getSleepLabel() {
   return '午睡中'
 }
 
+function startAutonomousAction(act, now) {
+  behavior.cooldown.set(act.sem, now)
+  behavior.nextAt = now + nextActionDelay()
+  petPlay(act.sem)
+  log('behavior: ' + act.sem)
+  // 自定义动作由渲染层按完整视频时长播完回 idle；这里留 3 秒兜底，避免首次裁边采样延迟把动作截断。
+  const skin = getCurrentSkin()
+  const entry =
+    skin && skin.actions && skin.actions.animations ? skin.actions.animations[act.sem] : null
+  const duration = Number(entry && entry.duration)
+  const returnDelay =
+    Number.isFinite(duration) && duration > 0 ? Math.round(duration * 1000) + 3000 : 16000
+  const token = (behavior.actionToken = (behavior.actionToken || 0) + 1)
+  setTimeout(() => {
+    const win = getWin()
+    if (!win || win.isDestroyed()) return
+    if (behavior.busy || behavior.sleeping) return
+    if (behavior.actionToken !== token) return
+    if (isUserDragging() || currentSem === 'emote.dragged') return
+    if (currentSem === 'state.idle') return
+    petPlay('state.idle')
+  }, returnDelay)
+}
+
 function behaviorTick() {
   const win = getWin()
   if (!win || win.isDestroyed()) return
@@ -382,6 +369,8 @@ function behaviorTick() {
     return
   }
 
+  if (speaking) return
+
   if (behavior.busy || behavior.animBusy || isUserDragging()) return
 
   // 到点就睡；白天精力特别低时允许打盹 20 分钟兜底
@@ -405,38 +394,40 @@ function behaviorTick() {
   }
 
   if (now < behavior.nextAt) return
+  const festivalAction = pickFestivalAction(now)
+  if (festivalAction) {
+    try {
+      if (festivalState && typeof festivalState.markFired === 'function') {
+        festivalState.markFired(festivalAction.key, now)
+      }
+    } catch {}
+    startAutonomousAction({ sem: festivalAction.sem }, now)
+    return
+  }
   const act = pickAction()
   if (!act) {
     behavior.nextAt = now + 60000
     return
   }
-  behavior.cooldown.set(act.sem, now)
-  behavior.nextAt = now + nextActionDelay()
-  petPlay(act.sem)
-  log('behavior: ' + act.sem)
-  // 自主动作播 8 秒后回 idle（walk 这类是循环片段，不收回来会一直跑）
-  const token = (behavior.actionToken = (behavior.actionToken || 0) + 1)
-  setTimeout(() => {
-    if (!win || win.isDestroyed()) return
-    if (behavior.busy || behavior.sleeping) return
-    if (behavior.actionToken !== token) return
-    petPlay('state.idle')
-  }, 8000)
-  // 溜达：60% 只走一段，40% 来回踱步 2–3 段
-  if (act.move) {
-    const r = Math.random()
-    const legs = r < 0.6 ? 1 : r < 0.9 ? 2 : 3
-    wander(legs)
-  }
+  startAutonomousAction(act, now)
 }
+
+  function onSkinChanged() {
+    // 切换形象后旧形象的动作池/冷却/待机兜底定时器全部失效，按新形象重新排期。
+    behavior.cooldown.clear()
+    speaking = false
+    speakingSem = ''
+    behavior.actionToken = (behavior.actionToken || 0) + 1
+    behavior.nextAt = Date.now() + 15000
+  }
 
   return {
     petPlay,
     hasAnim,
-    petFace,
+    startSpeaking,
+    stopSpeaking,
     wakeUp,
     togglePetSleep,
-    wander,
     behaviorTick,
     rescheduleNextAction,
     getBehavior: () => behavior,
@@ -449,12 +440,8 @@ function behaviorTick() {
     getSleepReason: () => sleepReason,
     getSleepLabel,
     isAnimBusy: () => behavior.animBusy,
-    setAnimBusy: (v) => {
-      behavior.animBusy = !!v
-      if (!waking) return
-      if (v) wakeSawBusy = true
-      else if (wakeSawBusy) finishWaking()
-    },
-    wakeForSpeech
+    setAnimBusy,
+    wakeForSpeech,
+    onSkinChanged
   }
 }

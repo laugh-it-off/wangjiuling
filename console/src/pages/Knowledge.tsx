@@ -9,6 +9,7 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 import {
   api,
   type KbDocDetail,
@@ -251,6 +252,10 @@ function ModalFrame(props: {
   wide?: boolean
   children: ReactNode
 }) {
+  useEscapeKey(true, () => {
+    if (!props.busy) props.onClose()
+  })
+
   return (
     <div
       className="modal-mask"

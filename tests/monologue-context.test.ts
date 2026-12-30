@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../app/stores/mood.mjs', () => ({ mood: mock.mood }))
 vi.mock('../app/stores/schedule.mjs', () => ({ currentNightClock: () => false }))
-vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '' }))
+vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '', writeActionLinesRun: () => '' }))
 vi.mock('../app/stores/memory-store.mjs', () => ({
   buildMemoryContext: () => '',
   latestDailySummary: () => null,
@@ -104,7 +104,13 @@ describe('monologue chat context', () => {
     expect(promptText).toContain('你：第三条：主动消息')
     expect(promptText).toContain('连续主动发了 2 条消息')
     expect(promptText).toContain('怎么一直不说话')
-    expect(bubbleCtl.showBubble).toHaveBeenCalledWith('怎么一直不说话呀，在忙吗？', 3200, false, 2)
+    expect(bubbleCtl.showBubble).toHaveBeenCalledWith(
+      '怎么一直不说话呀，在忙吗？',
+      3200,
+      false,
+      2,
+      true
+    )
     expect(recordChatEntry).toHaveBeenCalledWith({
       role: 'assistant',
       content: '怎么一直不说话呀，在忙吗？',

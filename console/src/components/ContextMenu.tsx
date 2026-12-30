@@ -63,8 +63,8 @@ export default function ContextMenu() {
       const canEditInput = Boolean(isTextInput && input && !input.disabled && !input.readOnly)
       const canEditContent = Boolean(target && target instanceof HTMLElement && target.isContentEditable)
       const editable = canEditInput || canEditContent
-      // 知识库文件/文件夹行有自己的右键菜单；输入框内仍保留文本菜单。
-      if (target?.closest('[data-kb-row]') && !editable) return
+      // 知识库、形象等行有自己的右键菜单；输入框内仍保留文本菜单。
+      if (target?.closest('[data-kb-row], [data-own-contextmenu]') && !editable) return
       const hasSelection = isTextInput
         ? inputHasSelection(input as HTMLInputElement | HTMLTextAreaElement)
         : Boolean(domSelectionText())

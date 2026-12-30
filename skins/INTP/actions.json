@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "skinId": "INTP",
+  "core": {
+    "idle": [
+      {
+        "file": "webm/待机呼吸休闲.webm",
+        "loop": true,
+        "semantic": "state.idle",
+        "duration": 10.042
+      }
+    ],
+    "click": [
+      {
+        "id": "glasses",
+        "semantic": "click.glasses",
+        "name": "推眼镜浅笑",
+        "label": "推眼镜浅笑",
+        "file": "webm/点击回应-推眼镜浅笑.webm",
+        "loop": false,
+        "duration": 7.042
+      },
+      {
+        "id": "hair",
+        "semantic": "click.hair",
+        "name": "别头发害羞",
+        "label": "别头发害羞",
+        "file": "webm/点击回应-别头发害羞.webm",
+        "loop": false,
+        "duration": 10.042
+      }
+    ],
+    "mutter": [
+      {
+        "file": "webm/碎碎念-对屏碎碎念.webm",
+        "loop": false,
+        "semantic": "emote.mutter",
+        "duration": 5.959
+      }
+    ],
+    "dragged": [
+      {
+        "file": "webm/被鼠标拖拽悬空反馈.webm",
+        "loop": false,
+        "holdStart": 1.5,
+        "holdEnd": 7.9,
+        "fallStart": 8,
+        "semantic": "emote.dragged",
+        "duration": 10.042
+      }
+    ],
+    "sleep": [
+      {
+        "seq": [
+          {
+            "file": "webm/睡觉-开始.webm",
+            "loop": false,
+            "semantic": "state.sleep.start",
+            "duration": 10.042
+          },
+          {
+            "file": "webm/睡觉-循环.webm",
+            "loop": true,
+            "duration": 10.042
+          },
+          {
+            "file": "webm/睡觉-起来.webm",
+            "loop": false,
+            "semantic": "state.sleep.end",
+            "duration": 10.042
+          }
+        ],
+        "semantic": "state.sleep",
+        "loop": true
+      },
+      {
+        "file": "webm/睡觉-开始.webm",
+        "loop": false,
+        "semantic": "state.sleep.start",
+        "duration": 10.042
+      },
+      {
+        "file": "webm/睡觉-起来.webm",
+        "loop": false,
+        "semantic": "state.sleep.end",
+        "duration": 10.042
+      }
+    ]
+  },
+  "customActions": []
+}

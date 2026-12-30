@@ -7,7 +7,7 @@ import {
 } from '../stores/memory-store.mjs'
 import { mood } from '../stores/mood.mjs'
 import { currentNightClock } from '../stores/schedule.mjs'
-import { writeMonologueRun } from '../stores/run-files.mjs'
+import { writeMonologueRun, writeActionLinesRun } from '../stores/run-files.mjs'
 import { timeContextLine } from '../core/time-context.mjs'
 import { sanitizeMonologueResult } from '../core/monologue-text.mjs'
 import { getPrompts } from '../core/prompt-store.mjs'
@@ -24,11 +24,12 @@ export function initMonologue(hooks = {}) {
     getSleepKind = () => null,
     behavior = {},
     getInteractionModelEnabled = () => true,
+    getActionLines = () => ({}),
     writeConfig = () => {},
-    consoleCtl,
-    petPlay = null,
-    hasAnim = null,
-    recordChatEntry = () => null
+  consoleCtl,
+  petPlay = null,
+  hasAnim = null,
+  recordChatEntry = () => null
   } = hooks
 
   let innerMonologueMode = 'rules' // off | rules | model
@@ -59,65 +60,11 @@ export function initMonologue(hooks = {}) {
 /* ---------- 气泡（P1.6-4）：按动作配台词 ---------- */
 // 这些台词所有人格共用，保持通用，不写死某个形象/人格的专属梗。
 const LINES = {
-  'state.walk': ['走走～', '溜达一圈', '出去转转'],
-  'emote.think': ['在想事情…', '嗯……', '让我想想'],
-  'emote.play': ['玩一会儿', '嘿嘿'],
-  'emote.eat': ['开饭啦', '好次！', '嘿嘿，吃一口'],
-  'emote.work': ['开始干活', '写写写'],
-  'emote.happy': ['嗯？', '摸摸头～', '在呢在呢', '怎么啦', '戳我干嘛', '来啦'],
-  'emote.shy': ['别、别摸啦', '呜…'],
-  'emote.excited': ['哇！', '好耶！'],
-  'emote.laugh': ['哈哈哈', '痒、痒！'],
-  'emote.angry': ['哼！', '不跟你好了'],
-  'emote.stretch': ['伸个懒腰～', '啊——'],
-  'emote.yawn': ['困了…', '哈啊——'],
-  'emote.mutter': ['碎碎念中…', '咕噜咕噜'],
-  'emote.dance': ['跳一个～', '哒哒哒'],
-  'emote.spin': ['转圈圈', '看我看我'],
-  'emote.magic': ['变！', '噗——'],
-  'emote.cat': ['撸猫猫', '喵～'],
-  'emote.mirror': ['今天也好看', '照照镜子'],
-  'emote.hum': ['哼哼～', '♪'],
-  'emote.bubble': ['咕噜咕噜', '吹泡泡'],
-  'emote.snack': ['偷偷吃一口', '别告诉别人'],
-  'emote.game': ['玩会儿魔方', '专心…'],
-  'emote.fireworks': ['放烟花！', '嘭！'],
-  'emote.kite': ['放风筝～', '飞高点'],
-  'emote.work.tired': ['好累…', '唉'],
-  'state.sleep.end': ['唔…醒了', '睡饱了'],
-  'state.idle': ['……', '发呆中'],
-  // 3D 形象已有、但之前没配台词的语义
-  'emote.listen': ['在听呢', '你说你说', '竖着耳朵呢'],
-  'emote.pet': ['摸摸～', '舒服', '再摸一下'],
-  'emote.read': ['看书呢', '这段有意思', '安静看会儿'],
-  'emote.write': ['写点东西', '记下来', '码两行'],
-  'emote.paint': ['画两笔', '涂个色', '手有点痒'],
-  'emote.water': ['浇点水', '喝口水', '润一润'],
-  'emote.swing': ['荡一下～', '晃悠晃悠'],
-  'emote.bench': ['坐会儿', '歇歇脚'],
-  'emote.benchread': ['坐这儿看会儿', '晒晒太阳'],
-  // 视频形象扩充
-  'emote.startle': ['吓我一跳', '哎哟'],
-  'emote.jump': ['蹦一个', '跳跳'],
-  'emote.violin': ['拉一段～', '好听吗'],
-  'emote.work.celebrate': ['搞定！', '收工'],
-  'emote.count': ['数数…', '一、二、三'],
-  'emote.crab': ['横着走', '螃蟹步'],
-  'emote.walk.fast': ['快走快走', '赶时间'],
-  'emote.snowman': ['堆个雪人', '下雪了'],
-  'emote.dance.cute': ['晃晃脑袋', '转个圈圈'],
-  'emote.dance.swing': ['扭一扭～', '晃呀晃'],
-  'emote.squat': ['蹲一下', '缩成一团'],
-  'emote.knock': ['敲敲桌子', '咚咚'],
-  'emote.chess': ['下盘棋？', '将军！'],
-  'emote.summon': ['召唤！', '出来吧'],
-  'emote.flute': ['吹一段～', '好听吗'],
-  'emote.rich': ['发财啦', '钱包鼓鼓'],
-  'emote.poor': ['没钱了…', '省着点'],
-  'emote.work.busy': ['忙忙忙', '稍等一下'],
-  'emote.brush': ['刷牙牙', '咕噜咕噜'],
+  'interaction.click': ['嗯？', '摸摸头～', '在呢在呢', '怎么啦', '戳我干嘛', '来啦'],
   'emote.dragged': ['放我下来～', '晕了晕了'],
-  'emote.collide': ['哎哟', '撞到啦']
+  'emote.mutter': ['碎碎念中…', '咕噜咕噜'],
+  'state.sleep.end': ['唔…醒了', '睡饱了'],
+  'state.idle': ['……', '发呆中']
 }
 
 // 午睡和夜眠分开说，午睡不说“晚安”
@@ -432,26 +379,287 @@ function pickLine(pool, now = Date.now(), allowRepeat = false) {
 // 动作触发台词：4 秒内不重复触发；同一句 30 分钟内不重复
 // force = 点击回应（不等 4 秒、池子空了也回一句）
 // manual = 手动命令/预览（仍守 4 秒防刷、池子空了也回一句）
-function maybeBubbleFor(sem, force = false, manual = false) {
+  function maybeBubbleFor(sem, force = false, manual = false) {
   if (!sem || sem === 'state.idle') return null
   const now = Date.now()
   if (!force && now - lastBubbleAt < 4000) return null
   // 新形象/新语义没有专属台词时用兜底，保证"动作有话说"
   const FALLBACK_STATE = ['……', '嗯', '待着', '在呢']
   const FALLBACK_EMOTE = ['嘿', '嗯？', '看我看我', '嘿嘿']
+  const customLines = getActionLines()
+  const actionLines = customLines && Array.isArray(customLines[sem]) ? customLines[sem] : null
   const pool =
-    sem === 'state.sleep'
-      ? SLEEP_LINES[getSleepKind() === 'night' ? 'night' : 'nap']
-      : LINES[sem] && LINES[sem].length
-        ? LINES[sem]
-        : sem.startsWith('state.')
-          ? FALLBACK_STATE
-          : FALLBACK_EMOTE
+    actionLines && actionLines.length
+      ? actionLines
+      : sem === 'state.sleep'
+        ? SLEEP_LINES[getSleepKind() === 'night' ? 'night' : 'nap']
+        : LINES[sem] && LINES[sem].length
+          ? LINES[sem]
+          : sem.startsWith('state.')
+            ? FALLBACK_STATE
+            : FALLBACK_EMOTE
   const text = pickLine(pool, now, force || manual)
   if (!text) return null
   lastBubbleAt = now
   bubbleCtl.showBubble(text, 2600, false, force || manual ? 2 : 1)
   return text
+}
+
+function normalizeActionLines(value) {
+  const source = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? [value]
+      : []
+  const out = []
+  for (const item of source) {
+    if (item && typeof item === 'object') {
+      const nested = item.line ?? item.text ?? item.content
+      if (nested != null) {
+        for (const line of normalizeActionLines([nested])) {
+          if (!out.includes(line)) out.push(line)
+        }
+        if (out.length >= 5) break
+        continue
+      }
+    }
+    let text = String(item ?? '').trim()
+    text = text
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+      .replace(/^\s*(?:[-*•]\s*|\d+[.、)]\s*)/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!text) continue
+    const chars = Array.from(text)
+    if (chars.length > 60) text = chars.slice(0, 60).join('')
+    if (!out.includes(text)) out.push(text)
+    if (out.length >= 5) break
+  }
+  return out
+}
+
+function parseGeneratedActionLines(content) {
+  let text = String(content ?? '').trim()
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    const starts = [text.indexOf('{'), text.indexOf('[')].filter((index) => index >= 0)
+    const start = starts.length ? Math.min(...starts) : -1
+    const end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'))
+    if (start < 0 || end <= start) throw new Error('模型返回的台词格式无法解析')
+    data = JSON.parse(text.slice(start, end + 1))
+  }
+  const out = {}
+  const add = (semantic, value) => {
+    if (typeof semantic !== 'string' || !semantic) return
+    const lines = normalizeActionLines(value)
+    if (lines.length) out[semantic] = lines
+  }
+  const addItem = (item) => {
+    if (!item || typeof item !== 'object') return
+    const semantic = item.semantic || item.id
+    if (semantic) add(semantic, item.lines ?? item.text ?? item.dialogues)
+  }
+  if (Array.isArray(data)) {
+    for (const item of data) addItem(item)
+  } else if (data && typeof data === 'object') {
+    const list = Array.isArray(data.actions)
+      ? data.actions
+      : Array.isArray(data.items)
+        ? data.items
+        : Array.isArray(data.results)
+          ? data.results
+          : null
+    if (list) {
+      for (const item of list) addItem(item)
+    } else if (data.lines && typeof data.lines === 'object') {
+      for (const [semantic, value] of Object.entries(data.lines)) add(semantic, value)
+    } else {
+      for (const [semantic, value] of Object.entries(data)) {
+        if (typeof value === 'string' || Array.isArray(value)) add(semantic, value)
+      }
+    }
+  }
+  return out
+}
+
+async function generateActionLines(actions = [], meta = {}, options = {}) {
+  if (!isModelEnabled()) return { ok: false, error: '当前没有启用模型' }
+  const list = (Array.isArray(actions) ? actions : []).filter(
+    (action) =>
+      action &&
+      typeof action.semantic === 'string' &&
+      action.semantic &&
+      typeof action.name === 'string' &&
+      action.name.trim()
+  )
+  if (!list.length) return { ok: false, error: '没有可生成台词的动作' }
+  const startedMs = Date.now()
+  const generated = {}
+  const calls = []
+  let pending = list.slice()
+  let lastError = ''
+  let batchNumber = 0
+  const emitProgress = () => {
+    try {
+      options.onProgress?.({
+        generated: Object.keys(generated).length,
+        total: list.length,
+        calls: calls.length,
+        batch: batchNumber
+      })
+    } catch {}
+  }
+
+  function finishRun(result) {
+    const finishedMs = Date.now()
+    const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
+    let hasUsage = false
+    for (const call of calls) {
+      if (!call.usage || typeof call.usage !== 'object') continue
+      hasUsage = true
+      for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens']) {
+        if (Number.isFinite(Number(call.usage[key]))) usage[key] += Number(call.usage[key])
+      }
+    }
+    const first = calls.find((call) => call.modelLabel || call.model) || {}
+    writeActionLinesRun({
+      ...(meta && typeof meta === 'object' ? meta : {}),
+      startedAt: new Date(startedMs).toISOString(),
+      finishedAt: new Date(finishedMs).toISOString(),
+      durationMs: finishedMs - startedMs,
+      ok: !!result.ok,
+      error: result.error || '',
+      totalActions: list.length,
+      generated: Number(result.generated) || 0,
+      missing:
+        result.missing != null
+          ? result.missing
+          : Math.max(0, list.length - (Number(result.generated) || 0)),
+      modelId: first.modelId || '',
+      modelName: first.modelName || '',
+      model: first.model || '',
+      modelLabel: first.modelLabel || '',
+      latencyMs: finishedMs - startedMs,
+      usage: hasUsage ? usage : null,
+      attemptCount: calls.length,
+      calls
+    })
+    return result
+  }
+
+  for (let round = 0; round < 2 && pending.length; round += 1) {
+    const missing = []
+    for (let i = 0; i < pending.length; i += 20) {
+      const batch = pending.slice(i, i + 20)
+      batchNumber += 1
+      const payload = batch.map((action) => ({
+        semantic: action.semantic,
+        name: action.name,
+        ...(Array.isArray(action.pools) && action.pools.length
+          ? { pools: action.pools }
+          : {}),
+        ...(Array.isArray(action.holidays) && action.holidays.length
+          ? { holidays: action.holidays }
+          : {})
+      }))
+      const system = [
+        personaPrompt ? personaPrompt() : '',
+        '你是桌宠的动作台词生成器。请严格根据每个动作的名称，为它生成 3 条很短的中文气泡台词。',
+        '要求：每条 2 到 16 个字，口语化、自然，像做这个动作时冒出来的一句短话；不要重复；不要解释动作；不要加引号；不要使用括号动作描写；不要编号。',
+        'pools 中的 daily 表示日常随机触发，festival 表示节日限定触发，节日台词可以更贴合对应的节日；click 表示点击回应，drag 表示被鼠标拖拽，sleep 表示入睡/睡眠/醒来，这些按对应互动场景写短句。',
+        '只输出一个 JSON 数组，不要 markdown，不要额外文字。数组元素格式：{"semantic":"原样返回动作 semantic","lines":["台词1","台词2","台词3"]}。'
+      ]
+        .filter(Boolean)
+        .join('\n')
+      const messages = [
+        { role: 'system', content: system },
+        { role: 'user', content: '动作列表：\n' + JSON.stringify(payload) }
+      ]
+      let parsed = null
+      for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
+        const callStartedMs = Date.now()
+        let r = null
+        try {
+          r = await chat.callModel(messages, {
+            route: 'chat',
+            temperature: 0.8,
+            noReasoning: true
+          })
+        } catch (e) {
+          lastError = e instanceof Error ? e.message : String(e)
+        }
+        const call = {
+          index: calls.length + 1,
+          batch: batchNumber,
+          round: round + 1,
+          attempt: attempt + 1,
+          actions: batch.length,
+          actionSemantics: batch.map((action) => action.semantic),
+          startedAt: new Date(callStartedMs).toISOString(),
+          durationMs: Date.now() - callStartedMs,
+          latencyMs: r && Number.isFinite(Number(r.latencyMs)) ? Number(r.latencyMs) : null,
+          usage: r && r.usage ? r.usage : null,
+          attempts: r && Array.isArray(r.attempts) ? r.attempts : null,
+          modelId: r && r.modelId ? r.modelId : '',
+          modelName: r && (r.modelName || r.name) ? r.modelName || r.name : '',
+          model: r && r.model ? r.model : '',
+          modelLabel:
+            r && r.modelLabel
+              ? r.modelLabel
+              : r && r.name
+                ? `${r.name}${r.model ? ' · ' + r.model : ''}`
+                : '',
+          prompt: { system, user: messages[1].content },
+          response: r && typeof r.content === 'string' ? r.content.slice(0, 8000) : '',
+          ok: false,
+          error: ''
+        }
+        calls.push(call)
+        emitProgress()
+        if (!r || !r.ok || r.offline || !r.content) {
+          call.error =
+            r && r.offline ? 'offline' : (r && r.error) || lastError || 'empty'
+          lastError = r && r.offline ? '模型离线' : (r && r.error) || '模型没有返回'
+          continue
+        }
+        try {
+          parsed = parseGeneratedActionLines(r.content)
+          call.ok = true
+          call.parsedCount = batch.filter(
+            (action) => parsed[action.semantic] || parsed[action.id]
+          ).length
+        } catch (e) {
+          lastError = e instanceof Error ? e.message : String(e)
+          call.error = 'parse: ' + lastError
+        }
+      }
+      if (!parsed) {
+        return finishRun({ ok: false, error: lastError || '模型生成动作台词失败' })
+      }
+      for (const action of batch) {
+        const lines = parsed[action.semantic] || parsed[action.id]
+        if (lines && lines.length) generated[action.semantic] = lines
+        else missing.push(action)
+      }
+      emitProgress()
+    }
+    pending = missing
+  }
+  const count = Object.keys(generated).length
+  if (!count) {
+    return finishRun({ ok: false, error: lastError || '模型没有生成有效台词' })
+  }
+  log(`action lines generated: ${count}/${list.length}`)
+  return finishRun({
+    ok: true,
+    lines: generated,
+    generated: count,
+    total: list.length,
+    missing: list.length - count
+  })
 }
 
 // 主动说话时播放形象自己的碎碎念动作；形象没有该语义就不硬塞。
@@ -531,7 +739,7 @@ function scheduleChatter() {
               text +
               (action ? ' / action=emote.mutter' : '')
           )
-          bubbleCtl.showBubble(text, 3200, false, 2)
+          bubbleCtl.showBubble(text, 3200, false, 2, true)
         } else {
           log('monologue: no text available')
         }
@@ -578,7 +786,7 @@ ipcMain.handle('monologue:test', async () => {
   if (!text) return { ok: false, error: modelFailed ? '模型没有返回，规则台词也用完了' : '没有可用台词' }
   lastBubbleAt = Date.now()
   playMonologueAction()
-  bubbleCtl.showBubble(text, 3200, false, 2)
+  bubbleCtl.showBubble(text, 3200, false, 2, true)
   return { ok: true, text, mode: innerMonologueMode, fallback: modelFailed }
 })
 
@@ -589,6 +797,7 @@ ipcMain.handle('monologue:test', async () => {
     scheduleChatter,
     noteUserEngagement,
     applyConfig,
-    getMode
+    getMode,
+    generateActionLines
   }
 }

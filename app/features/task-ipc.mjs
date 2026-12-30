@@ -1545,7 +1545,7 @@ export function initTaskIpc(hooks = {}) {
             if (bubble) showBubble(clipped, 9000, true, 3)
             if (speak && typeof speakText === 'function') {
               try {
-                speakText(clipped, false, 4)
+        speakText(clipped, false, 4, true)
                 agentIntroSpoken = true
               } catch {}
             }
@@ -1555,7 +1555,7 @@ export function initTaskIpc(hooks = {}) {
             // 后续进度仍然静默，避免整个任务过程都在念旁白。
             if (speak && !agentIntroSpoken && typeof speakText === 'function') {
               try {
-                speakText(clipped, false, 3)
+        speakText(clipped, false, 3, true)
                 agentIntroSpoken = true
               } catch {}
             }
@@ -2106,7 +2106,7 @@ export function initTaskIpc(hooks = {}) {
         if (typeof speakText === 'function') {
           try {
             // 气泡静音，由任务层统一朗读完成/失败；控制台最终回复不再重复朗读。
-            speakText(finalBubbleText, false, 4)
+        speakText(finalBubbleText, false, 4, true)
             finalSpeechHandled = true
           } catch {}
         }

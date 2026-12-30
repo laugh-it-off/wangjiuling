@@ -13,7 +13,21 @@ contextBridge.exposeInMainWorld('pet', {
   onPlay: (cb) => ipcRenderer.on('pet:do', (_e, cmd) => cb(cmd)),
   dragStart: () => ipcRenderer.send('drag:start'),
   dragEnd: () => ipcRenderer.send('drag:end'),
-  resizeForAspect: (ratio) => ipcRenderer.send('resize:aspect', Number(ratio)),
+  resizeForAspect: (ratio, heightFactor, allowOverflow, anchor, footprintAspect) =>
+    ipcRenderer.send(
+      'resize:aspect',
+      Number(ratio),
+      Number.isFinite(Number(heightFactor)) && Number(heightFactor) > 0
+        ? Number(heightFactor)
+        : 1,
+      !!allowOverflow,
+      anchor && typeof anchor === 'object'
+        ? { x: Number(anchor.x), y: Number(anchor.y) }
+        : null,
+      Number.isFinite(Number(footprintAspect)) && Number(footprintAspect) > 0
+        ? Number(footprintAspect)
+        : null
+    ),
   scaleBy: (delta) => ipcRenderer.send('scale:by', Number(delta)),
   scaleDragStart: () => ipcRenderer.send('scale:drag:start'),
   scaleDrag: (dy) => ipcRenderer.send('scale:drag', Number(dy)),

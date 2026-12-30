@@ -49,6 +49,7 @@
     "@napi-rs/canvas": "^1.2.1",
     "adm-zip": "^0.6.1",
     "exceljs": "^4.4.0",
+    "lunar-javascript": "^1.8.3",
     "mammoth": "^1.13.1",
     "msedge-tts": "^2.1.1",
     "pdfjs-dist": "^6.5.438",

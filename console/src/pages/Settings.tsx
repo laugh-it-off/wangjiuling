@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api, type PetState, type RecordingState, type Schedule } from '../api'
 import ActionFrequencySlider from '../components/ActionFrequencySlider'
 import DataTransferPanel from '../components/DataTransferPanel'
 import RefreshButton from '../components/RefreshButton'
+import SkinActionsPanel from '../components/SkinActionsPanel'
+import SkinCreateDialog from '../components/SkinCreateDialog'
+import ConfirmDialog from '../components/ConfirmDialog'
+import SkinRenameDialog from '../components/SkinRenameDialog'
 import { DEFAULT_ACTION_FREQUENCY } from '../lib/action-frequency'
 
 interface Props {
@@ -40,6 +45,10 @@ export default function Settings({ state, onRefresh }: Props) {
   const [opacity, setOpacity] = useState(Math.round((state?.bubbleOpacity ?? 0.3) * 100))
   const [offX, setOffX] = useState(state?.bubbleOffset.x ?? 0)
   const [offY, setOffY] = useState(state?.bubbleOffset.y ?? 0)
+  const [bubbleSizeMode, setBubbleSizeMode] = useState<'follow' | 'manual'>(
+    state?.bubbleSizeMode === 'manual' ? 'manual' : 'follow'
+  )
+  const [bubbleSize, setBubbleSize] = useState(state?.bubbleSize ?? 100)
   const [monologueMode, setMonologueMode] = useState<string>(state?.innerMonologueMode ?? 'rules')
   const [nightStart, setNightStart] = useState(state?.schedule?.nightSleepStart ?? '22:00')
   const [nightEnd, setNightEnd] = useState(state?.schedule?.nightSleepEnd ?? '08:00')
@@ -63,6 +72,17 @@ export default function Settings({ state, onRefresh }: Props) {
   const [recording, setRecording] = useState<RecordingState>(state?.recording || DEFAULT_RECORDING)
   const [sayText, setSayText] = useState('你好')
   const [toast, setToast] = useState('')
+  const [editSkinId, setEditSkinId] = useState<string | null>(null)
+  const [createSkinOpen, setCreateSkinOpen] = useState(false)
+  const [skinMenu, setSkinMenu] = useState<{ skinId: string; x: number; y: number } | null>(null)
+  const [skinDeleteTarget, setSkinDeleteTarget] = useState<{ id: string; name: string } | null>(
+    null
+  )
+  const [skinRenameTarget, setSkinRenameTarget] = useState<{ id: string; name: string } | null>(
+    null
+  )
+  const [skinRenameError, setSkinRenameError] = useState('')
+  const [skinBusy, setSkinBusy] = useState(false)
   const toastTimer = useRef<number | null>(null)
 
   function notify(msg: string) {
@@ -78,11 +98,87 @@ export default function Settings({ state, onRefresh }: Props) {
   }, [])
 
   useEffect(() => {
+    if (!skinMenu) return
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('.skin-context-menu')) return
+      setSkinMenu(null)
+    }
+    const closeOther = () => setSkinMenu(null)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeOther()
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', closeOther)
+    window.addEventListener('blur', closeOther)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', closeOther)
+      window.removeEventListener('blur', closeOther)
+    }
+  }, [skinMenu])
+
+  async function deleteSkinById(skinId: string) {
+    if (skinBusy) return
+    const skin = (state?.skins || []).find((item) => item.id === skinId)
+    if (!skin || skin.canDelete === false) return
+    setSkinBusy(true)
+    try {
+      const result = await api.manageSkin({ op: 'delete-skin', skinId })
+      if (!result.ok) {
+        notify(result.error || '删除形象失败')
+        return
+      }
+      notify('已删除形象')
+      if (editSkinId === skinId) setEditSkinId(null)
+      onRefresh()
+      window.setTimeout(onRefresh, 1000)
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '删除形象失败')
+    } finally {
+      setSkinBusy(false)
+    }
+  }
+
+  async function renameSkinById(skinId: string, name: string) {
+    if (skinBusy) return
+    const skin = (state?.skins || []).find((item) => item.id === skinId)
+    if (!skin || skin.canRename === false) {
+      setSkinRenameError('当前形象不能重命名')
+      return
+    }
+    setSkinBusy(true)
+    setSkinRenameError('')
+    try {
+      const result = await api.manageSkin({ op: 'rename-skin', skinId, name })
+      if (!result.ok) {
+        const message = result.error || '重命名形象失败'
+        setSkinRenameError(message)
+        notify(message)
+        return
+      }
+      notify('已重命名形象')
+      setSkinRenameTarget(null)
+      onRefresh()
+      window.setTimeout(onRefresh, 1000)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : '重命名形象失败'
+      setSkinRenameError(message)
+      notify(message)
+    } finally {
+      setSkinBusy(false)
+    }
+  }
+
+  useEffect(() => {
     if (!state) return
     setScale(state.scale)
     setOpacity(Math.round(state.bubbleOpacity * 100))
     setOffX(state.bubbleOffset.x)
     setOffY(state.bubbleOffset.y)
+    setBubbleSizeMode(state.bubbleSizeMode === 'manual' ? 'manual' : 'follow')
+    setBubbleSize(state.bubbleSize ?? 100)
     setMonologueMode(state.innerMonologueMode || 'rules')
     setNightStart(state.schedule?.nightSleepStart ?? '22:00')
     setNightEnd(state.schedule?.nightSleepEnd ?? '08:00')
@@ -198,16 +294,34 @@ export default function Settings({ state, onRefresh }: Props) {
         <RefreshButton onClick={onRefresh} />
       </header>
       <div className="panel">
-        <h2>形象</h2>
+        <div className="panel-head">
+          <h2>形象</h2>
+          <button type="button" className="btn" onClick={() => setCreateSkinOpen(true)}>
+            新建视频形象
+          </button>
+        </div>
         <div className="skins">
           {(state?.skins || []).map((s) => (
             <button
               key={s.id}
+              type="button"
+              data-own-contextmenu="1"
               className={state?.skin === s.id ? 'skin on' : 'skin'}
+              title={
+                s.canEdit === false
+                  ? s.name || s.id
+                  : `${s.name || s.id}（左键切换；右键${s.isBuiltin ? '编辑' : '编辑或删除'}）`
+              }
               onClick={() => {
+                if (state?.skin === s.id) return
                 api.setSkin(s.id)
                 notify('正在切换形象…')
                 window.setTimeout(onRefresh, 900)
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                if (s.canEdit === false) return
+                setSkinMenu({ skinId: s.id, x: event.clientX, y: event.clientY })
               }}
             >
               {s.name || s.id}
@@ -216,6 +330,121 @@ export default function Settings({ state, onRefresh }: Props) {
           {!state?.skins.length && <span className="muted">没有形象包</span>}
         </div>
       </div>
+
+      {editSkinId && (
+        <SkinActionsPanel
+          state={state}
+          targetSkinId={editSkinId}
+          onRefresh={onRefresh}
+          notify={notify}
+          onClose={() => setEditSkinId(null)}
+        />
+      )}
+      {createSkinOpen && (
+        <SkinCreateDialog
+          notify={notify}
+          onRefresh={onRefresh}
+          onClose={() => setCreateSkinOpen(false)}
+        />
+      )}
+      {skinDeleteTarget && (
+        <ConfirmDialog
+          title="删除形象"
+          message={`确定删除形象“${skinDeleteTarget.name}”吗？`}
+          onCancel={() => {
+            if (!skinBusy) setSkinDeleteTarget(null)
+          }}
+          onConfirm={() => {
+            const id = skinDeleteTarget.id
+            setSkinDeleteTarget(null)
+            void deleteSkinById(id)
+          }}
+        />
+      )}
+      {skinRenameTarget && (
+        <SkinRenameDialog
+          key={skinRenameTarget.id}
+          initialName={skinRenameTarget.name}
+          busy={skinBusy}
+          error={skinRenameError}
+          onCancel={() => {
+            if (!skinBusy) {
+              setSkinRenameTarget(null)
+              setSkinRenameError('')
+            }
+          }}
+          onSubmit={(name) => void renameSkinById(skinRenameTarget.id, name)}
+        />
+      )}
+      {skinMenu &&
+        createPortal(
+          <div
+            className="skin-context-menu"
+            role="menu"
+            style={{ left: skinMenu.x, top: skinMenu.y }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            {(state?.skins || []).find((item) => item.id === skinMenu.skinId)?.canEdit !==
+              false && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setSkinMenu(null)
+                  setEditSkinId(skinMenu.skinId)
+                }}
+              >
+                编辑
+              </button>
+            )}
+            {(state?.skins || []).find((item) => item.id === skinMenu.skinId)?.canRename !==
+              false && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={skinBusy}
+                onClick={() => {
+                  const id = skinMenu.skinId
+                  const skin = (state?.skins || []).find((item) => item.id === id)
+                  setSkinMenu(null)
+                  setSkinRenameError('')
+                  setSkinRenameTarget({ id, name: skin?.name || id })
+                }}
+              >
+                重命名
+              </button>
+            )}
+            {(state?.skins || []).find((item) => item.id === skinMenu.skinId)?.isBuiltin !==
+              true && (
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                disabled={
+                  skinBusy ||
+                  (state?.skins || []).find((item) => item.id === skinMenu.skinId)?.canDelete ===
+                    false
+                }
+                title={
+                  (state?.skins || []).find((item) => item.id === skinMenu.skinId)?.canDelete ===
+                  false
+                    ? '这是最后一个形象，不能删除'
+                    : undefined
+                }
+                onClick={() => {
+                  const id = skinMenu.skinId
+                  const skin = (state?.skins || []).find((item) => item.id === id)
+                  setSkinMenu(null)
+                  setSkinDeleteTarget({ id, name: skin?.name || id })
+                }}
+              >
+                删除
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
 
       <div className="panel">
         <h2>外观</h2>
@@ -239,6 +468,32 @@ export default function Settings({ state, onRefresh }: Props) {
 
       <div className="panel">
         <h2>行为</h2>
+        <div className="behavior-row">
+          <label className="check" title="点击/拖拽时用模型回应；失败自动回退预设台词">
+            <input
+              type="checkbox"
+              checked={interactionModel}
+              onChange={(e) => {
+                setInteractionModel(e.target.checked)
+                api.setInteractionModel(e.target.checked)
+                notify(e.target.checked ? '点击/拖拽将用模型回应' : '点击/拖拽使用预设台词')
+              }}
+            />
+            <span>点击/拖拽用模型</span>
+          </label>
+          <label className="check" title="表情包先用模型挑选；失败或未开启时走关键词">
+            <input
+              type="checkbox"
+              checked={stickerModel}
+              onChange={(e) => {
+                setStickerModel(e.target.checked)
+                api.setStickerModel(e.target.checked)
+                notify(e.target.checked ? '表情包将先用模型挑选' : '表情包使用关键词匹配')
+              }}
+            />
+            <span>表情包用模型</span>
+          </label>
+        </div>
         <div className="field">
           <span>动作频率</span>
           <b>{actionFrequency}×</b>
@@ -252,6 +507,44 @@ export default function Settings({ state, onRefresh }: Props) {
           />
         </div>
         <p className="muted">默认 1×；档位越高，桌宠自己做动作越频繁。</p>
+        <div className="monologue-toggle">
+          <div className="monologue-head">
+            <span>主动说话</span>
+            <div className="monologue-controls">
+            <select
+              className="select"
+              value={monologueMode}
+              onChange={(e) => {
+                const mode = e.target.value as 'off' | 'rules' | 'model'
+                setMonologueMode(mode)
+                api.setMonologue(mode)
+                notify(
+                  mode === 'off'
+                    ? '已关闭主动说话'
+                    : mode === 'rules'
+                      ? '主动说话：规则台词'
+                      : '主动说话：模型生成'
+                )
+              }}
+            >
+              <option value="off">Off · 关闭</option>
+              <option value="rules">规则 · 按状态选台词</option>
+              <option value="model">模型 · 按状态生成</option>
+            </select>
+            <button
+              className="btn"
+              type="button"
+              disabled={monologueTesting || monologueMode === 'off'}
+              onClick={testMonologue}
+            >
+              {monologueTesting ? '生成中…' : '现在说一句'}
+            </button>
+          </div>
+          </div>
+          <p className="muted monologue-note">
+            只在清醒时主动说话；亲密度越高越频繁；连续 3 条没回应就停，等你回应后再继续。
+          </p>
+        </div>
       </div>
 
       <div className="panel">
@@ -441,17 +734,57 @@ export default function Settings({ state, onRefresh }: Props) {
           <h2>气泡</h2>
           <button
             className="btn danger"
+            title="恢复透明度、气泡大小和位置偏移的默认值"
             onClick={() => {
               api.resetBubble()
               setOpacity(30)
               setOffX(0)
               setOffY(0)
+              setBubbleSizeMode('follow')
+              setBubbleSize(100)
               notify('已恢复气泡默认值')
             }}
           >
-            恢复默认（30% / 0 / 0）
+            恢复默认
           </button>
         </div>
+        <label className="check" style={{ marginBottom: 14 }}>
+          <input
+            type="checkbox"
+            checked={bubbleSizeMode === 'follow'}
+            onChange={(e) => {
+              const mode = e.target.checked ? 'follow' : 'manual'
+              setBubbleSizeMode(mode)
+              api.setBubbleSizeMode(mode)
+              notify(mode === 'follow' ? '气泡大小改为跟随外观' : '气泡大小改为手动调节')
+            }}
+          />
+          <span>气泡跟随外观大小</span>
+        </label>
+        <label
+          className={`field${bubbleSizeMode === 'follow' ? ' field-disabled' : ''}`}
+          title={
+            bubbleSizeMode === 'follow'
+              ? '跟随外观大小时，字号过小会自动保底，手动大小不可调节'
+              : '手动调节气泡大小'
+          }
+        >
+          <span>气泡大小</span>
+          <b>{bubbleSizeMode === 'follow' ? '跟随外观' : `${bubbleSize}%`}</b>
+          <input
+            type="range"
+            min={60}
+            max={150}
+            value={bubbleSize}
+            disabled={bubbleSizeMode === 'follow'}
+            onChange={(e) => {
+              const v = Number(e.target.value)
+              setBubbleSize(v)
+              api.setBubbleSize(v)
+              notify('已调整气泡大小')
+            }}
+          />
+        </label>
         <label className="field">
           <span>透明度</span>
           <b>{opacity}%</b>
@@ -490,68 +823,6 @@ export default function Settings({ state, onRefresh }: Props) {
             onChange={(e) => pushOffset(offX, Number(e.target.value))}
           />
         </label>
-        <div className="monologue-toggle">
-          <div className="monologue-head">
-            <span>主动说话</span>
-            <div className="monologue-controls">
-            <select
-              className="select"
-              value={monologueMode}
-              onChange={(e) => {
-                const mode = e.target.value as 'off' | 'rules' | 'model'
-                setMonologueMode(mode)
-                api.setMonologue(mode)
-                notify(
-                  mode === 'off'
-                    ? '已关闭主动说话'
-                    : mode === 'rules'
-                      ? '主动说话：规则台词'
-                      : '主动说话：模型生成'
-                )
-              }}
-            >
-              <option value="off">Off · 关闭</option>
-              <option value="rules">规则 · 按状态选台词</option>
-              <option value="model">模型 · 按状态生成</option>
-            </select>
-            <button
-              className="btn"
-              type="button"
-              disabled={monologueTesting || monologueMode === 'off'}
-              onClick={testMonologue}
-            >
-              {monologueTesting ? '生成中…' : '现在说一句'}
-            </button>
-          </div>
-          </div>
-          <p className="muted monologue-note">
-            只在清醒时主动说话；亲密度越高越频繁；连续 3 条没回应就停，等你回应后再继续。
-          </p>
-          <label className="check" style={{ marginTop: 10 }}>
-            <input
-              type="checkbox"
-              checked={interactionModel}
-              onChange={(e) => {
-                setInteractionModel(e.target.checked)
-                api.setInteractionModel(e.target.checked)
-                notify(e.target.checked ? '点击/拖拽将用模型回应' : '点击/拖拽使用预设台词')
-              }}
-            />
-            <span>点击 / 拖拽时用模型回应（失败自动回退预设台词）</span>
-          </label>
-          <label className="check" style={{ marginTop: 8 }}>
-            <input
-              type="checkbox"
-              checked={stickerModel}
-              onChange={(e) => {
-                setStickerModel(e.target.checked)
-                api.setStickerModel(e.target.checked)
-                notify(e.target.checked ? '表情包将先用模型挑选' : '表情包使用关键词匹配')
-              }}
-            />
-            <span>表情包先用模型挑选（失败/未开启时走关键词）</span>
-          </label>
-        </div>
       </div>
 
       <div className="panel">

@@ -153,7 +153,6 @@ function speakOut(text, rate = 1, voiceHint = '', volume = 50) {
 const SKIN_ID = params.get('skin') || ''
 let skinAnims = {}
 let playerMode = '3d'
-let spriteLayoutFor = null
 let spriteMediaEl = null
 let playToken = 0
 let currentSemantic = ''
@@ -192,11 +191,20 @@ function pickAnim(sem) {
   return keys.length ? skinAnims[keys[0]] : null
 }
 
-function animFile(file) {
-  return '../skins/' + encodeURIComponent(SKIN_ID) + '/' + String(file).split('/').map(encodeURIComponent).join('/')
+function animFile(fileOrEntry) {
+  const value =
+    fileOrEntry && typeof fileOrEntry === 'object'
+      ? fileOrEntry.src || fileOrEntry.file || ''
+      : fileOrEntry
+  const file = String(value || '')
+  if (/^(?:file|https?|data):/i.test(file)) return file
+  return '../skins/' + encodeURIComponent(SKIN_ID) + '/' + file.split('/').map(encodeURIComponent).join('/')
 }
 
 async function playSemantic(sem, opts = {}) {
+  // 渲染层内部自动回 idle 也要让旧的兜底回 idle 定时器失效；
+  // 否则动作结束后几秒会再收到一次 idle，窗口重新夹一次位置，看起来像抽动。
+  handlePetCommand.token = (handlePetCommand.token || 0) + 1
   // 拖拽松手：先补播“慢慢落下”的一段，再回待机
   if (sem === 'state.idle' && opts.fall && playerMode === 'sprite') {
     const dragEntry = skinAnims['emote.dragged']
@@ -207,7 +215,6 @@ async function playSemantic(sem, opts = {}) {
         window.pet.animState(false)
       } catch {}
       const fallToken = ++playToken
-      if (spriteLayoutFor) spriteLayoutFor('emote.dragged')
       const fallStart = Number(dragEntry.fallStart)
       const fallSeg = {
         ...dragEntry,
@@ -226,7 +233,6 @@ async function playSemantic(sem, opts = {}) {
   const entry = pickAnim(sem)
   const token = ++playToken
   if (playerMode === 'sprite') {
-    if (spriteLayoutFor) spriteLayoutFor(sem)
     const finished = await spriteRun(entry, token, !!opts.loop)
     // 失败且没被新命令打断：必须把 busy 放掉，否则主进程会一直以为在动作
     if (!finished && token === playToken) {
@@ -276,7 +282,7 @@ function playSpriteSeg(media, seg, token, forceLoop = false) {
       const onError = () => finish(false)
       media.addEventListener('error', onError)
       try {
-        media.src = animFile(seg.file)
+        media.src = animFile(seg)
       } catch {
         finish(false)
         return
@@ -395,13 +401,15 @@ function playSpriteSeg(media, seg, token, forceLoop = false) {
     }
     const onError = () => finish(false)
     let watch = null
-    // 非循环段：播完（或超时 8 秒）进下一段
-    const timer = loop ? setTimeout(() => {}, 0) : setTimeout(() => finish(true), 8000)
+    // 非循环段：自定义动作按完整视频时长播放，最多 16 秒兜底；其他动作仍 8 秒兜底
+    const custom = String(currentSemantic || '').startsWith('custom.')
+    const fallbackMs = custom ? 16000 : 8000
+    const timer = loop ? setTimeout(() => {}, 0) : setTimeout(() => finish(true), fallbackMs)
     media.loop = loop && !smoothLoop
     let holdWatch = null
     media.addEventListener('ended', onEnded)
     media.addEventListener('error', onError)
-    media.src = animFile(seg.file)
+    media.src = animFile(seg)
     try {
       console.log(`sprite seg: ${seg.file} sem=${currentSemantic} loop=${loop}`)
     } catch {}
@@ -501,15 +509,16 @@ function handlePetCommand(cmd) {
       window.pet.animState(false)
     } catch {}
   })
-  // 任何新的播放命令都要让上一条命令的 10 秒回 idle 定时器失效，
+  // 任何新的播放命令都要让上一条命令的回 idle 定时器失效，
   // 否则先点桌宠（点了笑脸）再点睡觉时，旧定时器会把睡着的动画顶回 idle
   const token = (handlePetCommand.token = (handlePetCommand.token || 0) + 1)
   // 手工播"循环类"状态（如 state.walk）时，10 秒后自动回 idle，
   // 否则会一直走个不停；idle / sleep 系列保持不动
   if (sem !== 'state.idle' && !sem.startsWith('state.sleep') && !cmd.hold) {
+    const idleDelay = sem.startsWith('custom.') ? 16000 : 10000
     setTimeout(() => {
       if (handlePetCommand.token === token) playSemantic('state.idle')
-    }, 10000)
+    }, idleDelay)
   }
 }
 
@@ -528,15 +537,45 @@ function startSprite() {
   let currentBox = null
   let spriteReadyForIdle = false
   let idleResumeTimer = null
+  let idleLastTime = -1
+  let idleProgressAt = 0
 
   function resumeIdleVideo() {
     if (SPRITE_KIND !== 'video' || !spriteReadyForIdle || !media) return
     if (document.visibilityState === 'hidden') return
-    if (currentSemantic && currentSemantic !== 'state.idle') return
-    if (!media.paused && !media.ended) {
-      if (!media.loop) media.loop = true
+    if (currentSemantic && currentSemantic !== 'state.idle') {
+      idleLastTime = -1
+      idleProgressAt = 0
       return
     }
+    const now = Date.now()
+    const time = Number(media.currentTime || 0)
+    if (Number.isFinite(time) && time !== idleLastTime) {
+      idleLastTime = time
+      idleProgressAt = now
+    }
+    if (!media.paused && !media.ended) {
+      if (!media.loop) media.loop = true
+      if (idleProgressAt && now - idleProgressAt > 2000) {
+        idleProgressAt = now
+        try {
+          media.currentTime = 0
+          media.loop = true
+          media
+            .play()
+            .then(() => {
+              try {
+                console.log(
+                  `sprite idle video restarted stalled t=${Number.isFinite(time) ? time.toFixed(2) : '-'}`
+                )
+              } catch {}
+            })
+            .catch(() => {})
+        } catch {}
+      }
+      return
+    }
+    idleProgressAt = now
     try {
       if (
         media.ended ||
@@ -574,7 +613,6 @@ function startSprite() {
 
   // P1.6-1：sprite 播放器接外部命令（主进程转发）
   playerMode = 'sprite'
-  spriteLayoutFor = applySemanticLayout
   spriteMediaEl = media
   if (SPRITE_KIND === 'video') {
     // 待机视频正常循环时每个周期都会触发 waiting/canplay/playing，逐个事件打日志会在空闲时刷屏；
@@ -841,142 +879,8 @@ window.pet.onFacing((deg) => {
     next()
   }
 
-  const semanticBoxes = new Map()
-  let idleBox = null
-
-  function waitSeek(video, t) {
-    return new Promise((resolve) => {
-      let done = false
-      const finish = () => {
-        if (done) return
-        done = true
-        video.removeEventListener('seeked', finish)
-        resolve()
-      }
-      video.addEventListener('seeked', finish)
-      try {
-        video.currentTime = t
-      } catch {
-        finish()
-      }
-      setTimeout(finish, 350)
-    })
-  }
-
-  function sampleFileBox(file) {
-    return new Promise((resolve) => {
-      const video = document.createElement('video')
-      video.muted = true
-      video.preload = 'auto'
-      video.playsInline = true
-      video.style.position = 'fixed'
-      video.style.left = '-9999px'
-      video.style.width = '1px'
-      video.style.height = '1px'
-      document.body.appendChild(video)
-      const cleanup = () => {
-        try {
-          video.pause()
-          video.removeAttribute('src')
-          video.load()
-          video.remove()
-        } catch {}
-      }
-      video.addEventListener(
-        'error',
-        () => {
-          cleanup()
-          resolve(null)
-        },
-        { once: true }
-      )
-      video.addEventListener(
-        'loadeddata',
-        async () => {
-          const w = video.videoWidth
-          const h = video.videoHeight
-          if (!w || !h) {
-            cleanup()
-            resolve(null)
-            return
-          }
-          const tmp = document.createElement('canvas')
-          tmp.width = w
-          tmp.height = h
-          const tctx = tmp.getContext('2d', { willReadFrequently: true })
-          const dur = isFinite(video.duration) ? video.duration : 0
-          const times = dur
-            ? [0.02, 0.25, 0.5, 0.75, 0.92].map((p) => Math.max(0, Math.min(dur - 0.03, dur * p)))
-            : [0]
-          let union = null
-          for (const t of times) {
-            await waitSeek(video, t)
-            try {
-              tctx.clearRect(0, 0, w, h)
-              tctx.drawImage(video, 0, 0, w, h)
-              const d = tctx.getImageData(0, 0, w, h).data
-              let minX = w
-              let minY = h
-              let maxX = -1
-              let maxY = -1
-              for (let y = 0; y < h; y += 2) {
-                for (let x = 0; x < w; x += 2) {
-                  if (d[(y * w + x) * 4 + 3] > 16) {
-                    if (x < minX) minX = x
-                    if (x > maxX) maxX = x
-                    if (y < minY) minY = y
-                    if (y > maxY) maxY = y
-                  }
-                }
-              }
-              if (maxX >= minX && maxY >= minY) {
-                union = unionBbox(union, { x: minX, y: minY, w: maxX - minX + 2, h: maxY - minY + 2 })
-              }
-            } catch {}
-          }
-          cleanup()
-          resolve(union)
-        },
-        { once: true }
-      )
-      video.src = animFile(file)
-    })
-  }
-
-  async function prepareSemanticLayout(sem) {
-    const entry = pickAnim(sem)
-    if (!entry) return
-    const segs = entry.seq && entry.seq.length ? entry.seq : [entry]
-    let union = null
-    for (const seg of segs) {
-      if (!seg || !seg.file) continue
-      union = unionBbox(union, await sampleFileBox(seg.file))
-    }
-    const padded = padBox(union, SPRITE_PAD)
-    if (padded) {
-      semanticBoxes.set(sem, padded)
-      console.log('sprite layout ready: ' + sem + ' ' + padded.w + 'x' + padded.h)
-    }
-  }
-
-  function applySemanticLayout(sem) {
-    if (sem === 'state.sleep' || sem === 'state.sleep.start') {
-      const box = semanticBoxes.get('state.sleep') || semanticBoxes.get('state.sleep.start')
-      if (box) {
-        window.pet.resizeForAspect(box.w / box.h)
-        setTimeout(() => applyLayout(box), 40)
-        return
-      }
-    }
-    if (sem === 'state.idle' || sem === 'state.sleep.end') {
-      if (idleBox) {
-        window.pet.resizeForAspect(idleBox.w / idleBox.h)
-        setTimeout(() => applyLayout(idleBox), 40)
-      }
-    }
-  }
-
-  function afterReady(mediaW, mediaH) {    if (!mediaW || !mediaH) {
+  function afterReady(mediaW, mediaH) {
+    if (!mediaW || !mediaH) {
       failSprite('素材尺寸为 0：' + SPRITE_URL)
       return
     }
@@ -990,42 +894,57 @@ window.pet.onFacing((deg) => {
         } catch {}
       }, 80)
     }
+    // 动作不再临时改变窗口大小：整个形象固定在一块能容纳源视频全画幅的透明画布上。
+    // 角色的视觉大小、点击范围和拖动边缘仍按待机姿态的裁边结果计算。
+    const applyFixedStage = (padded) => {
+      let stageBox
+      let heightFactor
+      let anchor
+      let footprintAspect
+      if (SPRITE_CROP && padded) {
+        const idleBottom = Math.min(mediaH, padded.y + padded.h)
+        const idleCenterX = padded.x + padded.w / 2
+        const halfW = Math.max(idleCenterX, mediaW - idleCenterX, padded.w / 2, 1)
+        const stageW = Math.max(2, Math.ceil(halfW * 2))
+        stageBox = { x: idleCenterX - stageW / 2, y: 0, w: stageW, h: mediaH }
+        heightFactor = mediaH / Math.max(1, padded.h)
+        anchor = { x: 0.5, y: Math.max(0, Math.min(1, idleBottom / mediaH)) }
+        footprintAspect = padded.w / padded.h
+      } else {
+        stageBox = { x: 0, y: 0, w: mediaW, h: mediaH }
+        heightFactor = 1
+        anchor = { x: 0.5, y: 1 }
+        footprintAspect = mediaW / mediaH
+      }
+      console.log(
+        `sprite fixed stage ${stageBox.w}x${stageBox.h} factor=${heightFactor.toFixed(3)} anchor=${anchor.x.toFixed(3)},${anchor.y.toFixed(3)} footprint=${footprintAspect.toFixed(3)}`
+      )
+      window.pet.resizeForAspect(
+        stageBox.w / stageBox.h,
+        heightFactor,
+        true,
+        anchor,
+        footprintAspect
+      )
+      setTimeout(() => {
+        applyLayout(stageBox)
+        spriteReadyForIdle = true
+        signalReady()
+        scheduleIdleResume()
+        console.log(
+          `sprite idle ready current=${currentSemantic || '-'} paused=${media.paused} ended=${media.ended} loop=${media.loop} vis=${document.visibilityState}`
+        )
+      }, 80)
+    }
     if (!SPRITE_CROP) {
-      window.pet.resizeForAspect(mediaW / mediaH)
-      applyLayout(null)
-      spriteReadyForIdle = true
-      signalReady()
-      scheduleIdleResume()
+      applyFixedStage(null)
       return
     }
     if (SPRITE_KIND === 'video') {
-      sampleVideoBox((box) => {
-        const padded = padBox(box, SPRITE_PAD)
-        idleBox = padded
-        window.pet.resizeForAspect(padded ? padded.w / padded.h : mediaW / mediaH)
-        setTimeout(() => {
-          applyLayout(padded)
-          spriteReadyForIdle = true
-          signalReady()
-          scheduleIdleResume()
-          console.log(
-            `sprite idle ready current=${currentSemantic || '-'} paused=${media.paused} ended=${media.ended} loop=${media.loop} vis=${document.visibilityState}`
-          )
-          void prepareSemanticLayout('state.sleep')
-          if (skinAnims['emote.dragged']) void prepareSemanticLayout('emote.dragged')
-        }, 80)
-      })
-    } else {
-      const padded = padBox(alphaBbox(), SPRITE_PAD)
-      idleBox = padded
-      window.pet.resizeForAspect(padded ? padded.w / padded.h : mediaW / mediaH)
-      applyLayout(padded)
-      spriteReadyForIdle = true
-      signalReady()
-      scheduleIdleResume()
-      void prepareSemanticLayout('state.sleep')
-      if (skinAnims['emote.dragged']) void prepareSemanticLayout('emote.dragged')
+      sampleVideoBox((box) => applyFixedStage(padBox(box, SPRITE_PAD)))
+      return
     }
+    applyFixedStage(padBox(alphaBbox(), SPRITE_PAD))
   }
 
   if (SPRITE_KIND === 'video') {

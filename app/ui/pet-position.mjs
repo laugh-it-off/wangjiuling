@@ -50,3 +50,17 @@ export function anchorAfterResize(bounds = {}, nextSize = {}, workArea = {}, opt
 
   return { x: nextX, y: nextY }
 }
+
+/** 宽高比变化时保持画面中心线和脚底位置不变。 */
+export function anchorCenterBottom(bounds = {}, nextSize = {}) {
+  const x = finiteNumber(bounds.x, 0)
+  const y = finiteNumber(bounds.y, 0)
+  const width = finiteNumber(bounds.width, 0)
+  const height = finiteNumber(bounds.height, 0)
+  const nextWidth = finiteNumber(nextSize.width, width)
+  const nextHeight = finiteNumber(nextSize.height, height)
+  return {
+    x: Math.round(x + width / 2 - nextWidth / 2),
+    y: Math.round(y + height - nextHeight)
+  }
+}

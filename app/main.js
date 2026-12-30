@@ -21,6 +21,8 @@ import { initChat } from './features/chat.mjs'
 import { initMonologue } from './features/monologue.mjs'
 import { initBehavior } from './features/behavior.mjs'
 import { initSkins } from './features/skins.mjs'
+import { createSkinActionStateStore } from './core/skin-action-state.mjs'
+import { initSkinIpc } from './features/skins-ipc.mjs'
 import { initConsoleIpc } from './features/console-ipc.mjs'
 import { initSettings } from './features/settings.mjs'
 import { initConsoleState } from './features/console-state.mjs'
@@ -71,6 +73,7 @@ let win = null
 let taskCtl = null
 let monologueCtl = null
 let voiceCtl = null
+let skinCtl = null
 let previousRunInfo = { unclean: false, previous: null }
 let recoveredTaskIds = []
 
@@ -150,9 +153,17 @@ const settingsCtl = initSettings({
   consoleCtl,
   writeConfig,
   isVoiceRecording: () => voiceCtl?.isRecording?.() === true,
-  onTtsBusyChange: () => {
+  onTtsBusyChange: (busy) => {
     try {
       voiceCtl?.broadcastState?.()
+    } catch {}
+    try {
+      if (busy) {
+        if (settingsCtl.getTtsTalkAllowed?.()) behaviorCtl?.startSpeaking?.()
+        else behaviorCtl?.stopSpeaking?.()
+      } else {
+        behaviorCtl?.stopSpeaking?.()
+      }
     } catch {}
   },
   onActionFrequencyChange: () => {
@@ -168,6 +179,8 @@ const recordingCtl = initRecording({
   writeConfig
 })
 
+const skinActionState = createSkinActionStateStore(path.join(DATA_DIR, 'skin-action-state.json'), { log })
+
 behaviorCtl = initBehavior({
   log,
   getWin: () => win,
@@ -179,6 +192,7 @@ behaviorCtl = initBehavior({
   maybeBubbleFor: (...args) => monologueCtl.maybeBubbleFor(...args),
   getActionFrequency: () => settingsCtl.getActionFrequency(),
   isUserDragging: () => petTransform.isUserDragging(),
+  festivalState: skinActionState,
   onSleepChange: () => {
     try {
       trayCtl.scheduleTrayMenu()
@@ -218,6 +232,13 @@ ipcMain.handle('pet:mood:get', () => ({ ...mood }))
 const bubbleCtl = initBubble({
   log,
   getPetWindow: () => win,
+  getPetScale: () => {
+    try {
+      return petTransform.getScale()
+    } catch {
+      return 0.8
+    }
+  },
   getTtsEnabled: settingsCtl.getTtsEnabled,
   speakText: settingsCtl.speakText
 })
@@ -318,12 +339,13 @@ monologueCtl = initMonologue({
   petPlay: behaviorCtl.petPlay,
   hasAnim: behaviorCtl.hasAnim,
   getInteractionModelEnabled: settingsCtl.getInteractionModelEnabled,
+  getActionLines: () => skinCtl?.getCurrentSkin?.()?.actionLines || {},
   recordChatEntry: chatCtl.recordChatEntry,
   writeConfig,
   consoleCtl
 })
 
-const skinCtl = initSkins({
+skinCtl = initSkins({
   log,
   getWin: () => win,
   behaviorCtl,
@@ -338,6 +360,13 @@ const skinCtl = initSkins({
     beginAspectTransition: () => petTransform.beginAspectTransition(),
     endAspectTransition: () => petTransform.endAspectTransition()
   }
+})
+
+initSkinIpc({
+  skinsCtl: skinCtl,
+  consoleCtl,
+  log,
+  generateActionLines: monologueCtl.generateActionLines
 })
 
 const interactionCtl = initInteraction({
@@ -374,7 +403,9 @@ const displayCtl = initDisplayControl({
   configPath,
   getWin: () => win,
   getSize: () => petTransform.getSize(),
-  getScale: () => petTransform.getScale()
+  getScale: () => petTransform.getScale(),
+  getWindowAnchor: () => petTransform.getWindowAnchor(),
+  getIdleFrameSize: () => petTransform.getIdleFrameSize()
 })
 
 const petTransform = initPetTransform({
@@ -392,7 +423,13 @@ const petTransform = initPetTransform({
   maybeBubbleFor: monologueCtl.maybeBubbleFor,
   getBehavior: behaviorCtl.getBehavior,
   getCurrentSem: behaviorCtl.getCurrentSem,
-  getInteractionModelEnabled: settingsCtl.getInteractionModelEnabled
+  getInteractionModelEnabled: settingsCtl.getInteractionModelEnabled,
+  onScaleChanged: () => {
+    try {
+      bubbleCtl.placeBubble()
+      bubbleCtl.placeConfirm()
+    } catch {}
+  }
 })
 
 const petWindowCtl = initPetWindow({
@@ -415,9 +452,9 @@ const petWindowCtl = initPetWindow({
   consoleCtl,
   petPlay: behaviorCtl.petPlay,
   maybeBubbleFor: monologueCtl.maybeBubbleFor,
-  wander: behaviorCtl.wander,
   wakeUp: behaviorCtl.wakeUp,
-  getDragOffset: petTransform.getDragOffset
+  getDragOffset: petTransform.getDragOffset,
+  allowsOverflow: petTransform.allowsOverflow
 })
 
 const consoleStateCtl = initConsoleState({
@@ -484,6 +521,8 @@ if (!app.requestSingleInstanceLock()) {
         monologueCtl.applyConfig(c0)
         applyScheduleConfig(c0)
         if (c0.bubbleOffset) bubbleCtl.setOffset(c0.bubbleOffset)
+        if (typeof c0.bubbleSizeMode === 'string') bubbleCtl.setSizeMode(c0.bubbleSizeMode)
+        if (typeof c0.bubbleSize === 'number') bubbleCtl.setSizePercent(c0.bubbleSize)
       }
       const sched = getSchedule()
       log(`schedule loaded: night ${sched.nightSleepStart}-${sched.nightSleepEnd} nap ${sched.napStart}-${sched.napEnd}`)

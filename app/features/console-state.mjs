@@ -42,6 +42,8 @@ export function initConsoleState(hooks = {}) {
   function consoleState() {
     const schedule = getSchedule()
     const next = nextScheduleChangeAt(new Date())
+    const skins = skinCtl.getSkins()
+    const packaged = process.env.WANGJIULING_PACKAGED === '1'
     return {
       energy: mood.energy,
       mood: mood.mood,
@@ -54,9 +56,18 @@ export function initConsoleState(hooks = {}) {
       schedule,
       scale: Math.round(petTransform.getScale() * 100),
       skin: skinCtl.getCurrentSkin() ? skinCtl.getCurrentSkin().id : '',
-      skins: skinCtl.getSkins().map((s) => ({ id: s.id, name: s.name })),
+      skins: skins.map((s) => ({
+        id: s.id,
+        name: s.name,
+        isBuiltin: !!s.isBuiltin,
+        canEdit: !s.isBuiltin || !packaged,
+        canDelete: !s.isBuiltin && skins.length > 1,
+        canRename: !s.isBuiltin
+      })),
       bubbleOpacity: bubbleCtl.getOpacity(),
       bubbleOffset: bubbleCtl.getOffset(),
+      bubbleSizeMode: bubbleCtl.getSizeMode(),
+      bubbleSize: bubbleCtl.getSizePercent(),
       innerMonologueMode: monologueCtl.getMode(),
       ...settingsCtl.getState(),
       preferCloud: getPreferCloud(),
@@ -100,11 +111,37 @@ export function initConsoleState(hooks = {}) {
     consoleCtl.broadcastConsoleState()
   })
 
+  ipcMain.on('bubble:size-mode', (_e, mode) => {
+    bubbleCtl.setSizeMode(String(mode || 'follow'))
+    writeConfigSoon({ bubbleSizeMode: bubbleCtl.getSizeMode() })
+    bubbleCtl.placeBubble()
+    bubbleCtl.placeConfirm()
+    consoleCtl.broadcastConsoleState()
+  })
+
+  ipcMain.on('bubble:size', (_e, v) => {
+    const n = Number(v)
+    if (!Number.isFinite(n)) return
+    bubbleCtl.setSizePercent(n)
+    writeConfigSoon({ bubbleSize: bubbleCtl.getSizePercent() })
+    bubbleCtl.placeBubble()
+    bubbleCtl.placeConfirm()
+    consoleCtl.broadcastConsoleState()
+  })
+
   ipcMain.on('bubble:reset', () => {
     bubbleCtl.setOpacity(0.3)
     bubbleCtl.setOffset({ x: 0, y: 0 })
-    writeConfig({ bubbleOpacity: bubbleCtl.getOpacity(), bubbleOffset: bubbleCtl.getOffset() })
+    bubbleCtl.setSizeMode('follow')
+    bubbleCtl.setSizePercent(100)
+    writeConfig({
+      bubbleOpacity: bubbleCtl.getOpacity(),
+      bubbleOffset: bubbleCtl.getOffset(),
+      bubbleSizeMode: bubbleCtl.getSizeMode(),
+      bubbleSize: bubbleCtl.getSizePercent()
+    })
     bubbleCtl.placeBubble()
+    bubbleCtl.placeConfirm()
     consoleCtl.broadcastConsoleState()
   })
 

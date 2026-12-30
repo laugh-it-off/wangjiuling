@@ -18,7 +18,10 @@ vi.mock('electron', () => {
         on: () => {},
         once: () => {},
         invalidate: () => {},
-        executeJavaScript: async () => 120
+        executeJavaScript: async () => 120,
+        setZoomFactor: (value: number) => {
+          this.webContents.zoomFactor = value
+        }
       }
       mock.windows.push(this)
     }
@@ -127,5 +130,30 @@ describe('确认气泡主进程转发', () => {
     const win = mock.windows[0]
     expect(win.focusable).toBe(false)
     ctl.hideConfirm('confirm-1')
+  })
+
+  it('跟随桌宠外观缩放确认气泡窗口', async () => {
+    const ctl = initConfirmBubble({
+      getPetWindow: () => ({
+        isDestroyed: () => false,
+        getBounds: () => ({ x: 100, y: 100, width: 180, height: 200 })
+      }),
+      getBubbleScale: () => 0.5
+    })
+    ctl.showConfirm(
+      {
+        id: 'confirm-scale',
+        question: '允许操作吗？',
+        options: [{ id: 'once', label: '允许' }]
+      },
+      () => {}
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    const win = mock.windows[0]
+    expect(win.bounds.width).toBe(130)
+    expect(win.bounds.height).toBe(60)
+    expect(win.webContents.zoomFactor).toBe(0.5)
+    ctl.hideConfirm('confirm-scale')
   })
 })

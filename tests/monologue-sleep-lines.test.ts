@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../app/stores/mood.mjs', () => ({ mood: mock.mood }))
 vi.mock('../app/stores/schedule.mjs', () => ({ currentNightClock: () => false }))
-vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '' }))
+vi.mock('../app/stores/run-files.mjs', () => ({ writeMonologueRun: () => '', writeActionLinesRun: () => '' }))
 vi.mock('../app/stores/memory-store.mjs', () => ({
   buildMemoryContext: () => '',
   latestDailySummary: () => null,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorAfterResize } from '../app/ui/pet-position.mjs'
+import { anchorAfterResize, anchorCenterBottom } from '../app/ui/pet-position.mjs'
 
 const workArea = { x: 0, y: 0, width: 1707, height: 1019 }
 
@@ -53,5 +53,15 @@ describe('pet window anchoring after aspect change', () => {
       { gap: 3, near: 24 }
     )
     expect(next).toEqual({ x: 1504, y: 766 })
+  })
+
+  it('keeps the visual center and bottom when a shape switch changes the width', () => {
+    const next = anchorCenterBottom(
+      { x: 1488, y: 779, width: 218, height: 240 },
+      { width: 98, height: 240 }
+    )
+    expect(next).toEqual({ x: 1548, y: 779 })
+    expect(next.x + 98 / 2).toBe(1488 + 218 / 2)
+    expect(next.y + 240).toBe(779 + 240)
   })
 })
